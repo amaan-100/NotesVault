@@ -1,8 +1,8 @@
 "use client";
 
-import type { Drawing, DrawingStroke, DrawingTool } from "@notesvault/shared";
+import type { Drawing, DrawingPoint, DrawingStroke, DrawingTool } from "@notesvault/shared";
 import { DRAW_COLORS } from "@notesvault/shared";
-import { Eraser, Highlighter, Pencil, PenLine, Redo2, Trash2, Undo2 } from "lucide-react";
+import { Eraser, Highlighter, Pencil, PenLine, Redo2, Shapes, Trash2, Undo2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
   adaptInkColor,
@@ -11,6 +11,12 @@ import {
   eraseStrokesAt,
   fitViewport,
 } from "@/lib/drawing";
+import {
+  recognizeShape,
+  SHAPE_RECOGNITION,
+  type StrokeLike,
+  tryCombineArrow,
+} from "@/lib/shape-recognizer";
 import { useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
@@ -29,6 +35,16 @@ const TOOLS: Array<{ id: DrawingTool; label: string; icon: React.ReactNode }> = 
   { id: "pencil", label: "Pencil", icon: <Pencil size={14} /> },
   { id: "marker", label: "Marker", icon: <Highlighter size={14} /> },
 ];
+
+/** Turns recognizer output (readonly points) into stored strokes. */
+function toDrawingStrokes(strokes: readonly StrokeLike[]): DrawingStroke[] {
+  return strokes.map((stroke) => ({
+    tool: stroke.tool,
+    color: stroke.color,
+    size: stroke.size,
+    points: stroke.points.map((p) => [p[0], p[1]] as DrawingPoint),
+  }));
+}
 
 export function DrawEditor({ initialDrawing, syncVersion, onChange }: DrawEditorProps) {
   const { resolvedTheme } = useTheme();
@@ -54,6 +70,23 @@ export function DrawEditor({ initialDrawing, syncVersion, onChange }: DrawEditor
   const [strokeCount, setStrokeCount] = useState(strokesRef.current.length);
   const [historyTick, setHistoryTick] = useState(0);
   const [customColor, setCustomColor] = useState("#7A4B2A");
+  const [snapEnabled, setSnapEnabled] = useState(() => {
+    try {
+      return window.localStorage.getItem("nv-snap-shapes") !== "0";
+    } catch {
+      return true;
+    }
+  });
+  const snapEnabledRef = useRef(snapEnabled);
+
+  useEffect(() => {
+    snapEnabledRef.current = snapEnabled;
+    try {
+      window.localStorage.setItem("nv-snap-shapes", snapEnabled ? "1" : "0");
+    } catch {
+      // ignore storage errors
+    }
+  }, [snapEnabled]);
 
   useEffect(() => {
     onChangeRef.current = onChange;
@@ -84,6 +117,8 @@ export function DrawEditor({ initialDrawing, syncVersion, onChange }: DrawEditor
     let raf = 0;
     let activePointer: number | null = null;
     let live: DrawingStroke | null = null;
+    let liveSnap: DrawingStroke[] | null = null;
+    let holdTimer = 0;
     let erasing = false;
     let eraseBase: DrawingStroke[] = [];
     let didErase = false;
@@ -100,7 +135,11 @@ export function DrawEditor({ initialDrawing, syncVersion, onChange }: DrawEditor
       for (const stroke of strokesRef.current) {
         drawStroke(ctx, stroke, stroke.points, viewport, theme);
       }
-      if (live) drawStroke(ctx, live, live.points, viewport, theme);
+      if (liveSnap) {
+        for (const stroke of liveSnap) drawStroke(ctx, stroke, stroke.points, viewport, theme);
+      } else if (live) {
+        drawStroke(ctx, live, live.points, viewport, theme);
+      }
     };
 
     const schedulePaint = () => {
@@ -165,6 +204,32 @@ export function DrawEditor({ initialDrawing, syncVersion, onChange }: DrawEditor
       schedulePaint();
     };
 
+    const clearHold = () => {
+      if (holdTimer) {
+        window.clearTimeout(holdTimer);
+        holdTimer = 0;
+      }
+    };
+
+    // After the pointer stops moving for a beat, try to read the live stroke as a geometric shape
+    const scheduleHold = () => {
+      clearHold();
+      if (!snapEnabledRef.current) return;
+      holdTimer = window.setTimeout(() => {
+        holdTimer = 0;
+        if (!live || erasing || liveSnap || !snapEnabledRef.current) return;
+        if (optionsRef.current.tool === "eraser") return;
+        const match = recognizeShape(live.points, viewport.dw / viewport.dh, {
+          tool: live.tool,
+          color: live.color,
+          size: live.size,
+        });
+        if (!match) return;
+        liveSnap = toDrawingStrokes(match.strokes);
+        schedulePaint();
+      }, SHAPE_RECOGNITION.holdMs);
+    };
+
     const onPointerDown = (event: PointerEvent) => {
       if (activePointer !== null) return;
       if (event.button !== 0 && event.pointerType === "mouse") return;
@@ -183,6 +248,7 @@ export function DrawEditor({ initialDrawing, syncVersion, onChange }: DrawEditor
       const point = normalize(event);
       const opts = optionsRef.current;
       if (opts.tool === "eraser") {
+        clearHold();
         erasing = true;
         eraseBase = strokesRef.current;
         didErase = false;
@@ -194,6 +260,8 @@ export function DrawEditor({ initialDrawing, syncVersion, onChange }: DrawEditor
           size: opts.size,
           points: [point],
         };
+        liveSnap = null;
+        scheduleHold();
         schedulePaint();
       }
     };
@@ -206,7 +274,9 @@ export function DrawEditor({ initialDrawing, syncVersion, onChange }: DrawEditor
         return;
       }
       if (!live) return;
+      if (liveSnap) return; // a snapped preview stays locked until the pointer lifts
       const coalesced = event.getCoalescedEvents?.() ?? [event];
+      let added = false;
       for (const evt of coalesced) {
         const point = normalize(evt);
         const last = live.points[live.points.length - 1];
@@ -219,13 +289,16 @@ export function DrawEditor({ initialDrawing, syncVersion, onChange }: DrawEditor
         }
         if (live.points.length >= 4000) break;
         live.points.push(point);
+        added = true;
       }
+      if (added) scheduleHold();
       schedulePaint();
     };
 
     const finish = (event: PointerEvent) => {
       if (activePointer !== event.pointerId) return;
       activePointer = null;
+      clearHold();
       try {
         canvas.releasePointerCapture(event.pointerId);
       } catch {
@@ -243,10 +316,36 @@ export function DrawEditor({ initialDrawing, syncVersion, onChange }: DrawEditor
         return;
       }
       if (live) {
+        if (liveSnap) {
+          // Two-step undo: the first undo brings back the freehand stroke, the second removes it
+          const original = live;
+          pushHistory(strokesRef.current);
+          pushHistory([...strokesRef.current, original]);
+          strokesRef.current = [...strokesRef.current, ...liveSnap];
+          live = null;
+          liveSnap = null;
+          emit(strokesRef.current);
+          schedulePaint();
+          return;
+        }
+        const previousStroke = strokesRef.current[strokesRef.current.length - 1];
+        const committed = live;
         pushHistory(strokesRef.current);
-        strokesRef.current = [...strokesRef.current, live];
+        strokesRef.current = [...strokesRef.current, committed];
         live = null;
         emit(strokesRef.current);
+        // Two-stroke arrows: a V head drawn at the end of a straight line becomes a clean arrow
+        if (snapEnabledRef.current && previousStroke) {
+          const arrow = tryCombineArrow(previousStroke, committed, viewport.dw / viewport.dh);
+          if (arrow) {
+            pushHistory(strokesRef.current);
+            strokesRef.current = [
+              ...strokesRef.current.slice(0, -2),
+              ...toDrawingStrokes(arrow.strokes),
+            ];
+            emit(strokesRef.current);
+          }
+        }
         schedulePaint();
       }
     };
@@ -254,7 +353,9 @@ export function DrawEditor({ initialDrawing, syncVersion, onChange }: DrawEditor
     const onPointerCancel = (event: PointerEvent) => {
       if (activePointer !== event.pointerId) return;
       activePointer = null;
+      clearHold();
       live = null;
+      liveSnap = null;
       erasing = false;
       eraseBase = [];
       didErase = false;
@@ -477,6 +578,22 @@ export function DrawEditor({ initialDrawing, syncVersion, onChange }: DrawEditor
           />
         </span>
 
+        <button
+          type="button"
+          onClick={() => setSnapEnabled((value) => !value)}
+          aria-pressed={snapEnabled}
+          title="Snap shapes — hold still after drawing a circle, square, triangle or arrow"
+          className={cn(
+            "inline-flex h-9 flex-none items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-medium transition-colors sm:h-8",
+            snapEnabled
+              ? "bg-accent-soft text-accent"
+              : "text-ink-3 hover:bg-surface hover:text-ink",
+          )}
+        >
+          <Shapes size={14} />
+          <span className="hidden sm:inline">Snap shapes</span>
+        </button>
+
         <span className="ml-auto flex items-center gap-0.5">
           <button
             type="button"
@@ -524,7 +641,11 @@ export function DrawEditor({ initialDrawing, syncVersion, onChange }: DrawEditor
         />
         {strokeCount === 0 && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-            <p className="text-[13px] text-ink-3/70">Pick a tool and draw inside the note.</p>
+            <p className="max-w-[30ch] text-center text-[13px] text-ink-3/70">
+              {snapEnabled
+                ? "Draw inside the note. Hold still at the end of a shape to snap it."
+                : "Pick a tool and draw inside the note."}
+            </p>
           </div>
         )}
       </div>

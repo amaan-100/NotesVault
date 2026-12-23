@@ -136,22 +136,83 @@ export function drawStroke(
   if (points.length === 0 || viewport.dw <= 0 || viewport.dh <= 0) return;
   const { dw, dh, ox, oy } = viewport;
   const scale = Math.max(0.16, dw / 720);
-  let lineWidth = Math.max(0.7, toolWidth(stroke, scale));
-  if (stroke.tool === "pen" && points.some((p) => p[2] !== undefined)) {
-    const pressures = points.map((p) => p[2] ?? 0.5);
-    const avg = pressures.reduce((sum, v) => sum + v, 0) / pressures.length;
-    lineWidth *= 0.78 + avg * 0.5;
-  }
   const color = adaptInkColor(stroke.color, theme);
   const px = points.map((p) => [ox + p[0] * dw, oy + p[1] * dh] as const);
   const first = px[0]!;
 
   ctx.save();
-  ctx.globalAlpha = toolAlpha(stroke.tool);
   ctx.strokeStyle = color;
   ctx.fillStyle = color;
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
+
+  // Pressure-aware pen: the smoothed path is drawn in short chunks with interpolated widths, so
+  // strokes taper like real ink (heavier in the middle, lighter at the ends).
+  const hasPressure = stroke.tool === "pen" && points.some((p) => p[2] !== undefined);
+  if (hasPressure) {
+    const baseWidth = Math.max(0.7, toolWidth(stroke, scale));
+    const pressures = points.map((p) => Math.min(1, Math.max(0, p[2] ?? 0.5)));
+    const widthFor = (values: number[]) => {
+      const avg = values.reduce((sum, v) => sum + v, 0) / values.length;
+      return baseWidth * (0.55 + avg * 0.95);
+    };
+    ctx.globalAlpha = 1;
+
+    if (px.length === 1) {
+      ctx.lineWidth = widthFor([pressures[0]!]);
+      ctx.beginPath();
+      ctx.arc(first[0], first[1], Math.max(ctx.lineWidth / 2, 0.8), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
+    if (px.length === 2) {
+      const second = px[1]!;
+      ctx.lineWidth = widthFor([pressures[0]!, pressures[1]!]);
+      ctx.beginPath();
+      ctx.moveTo(first[0], first[1]);
+      ctx.lineTo(second[0], second[1]);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+
+    const n = px.length;
+    const mid = (a: readonly [number, number], b: readonly [number, number]) =>
+      [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] as const;
+    const last = px[n - 1]!;
+
+    // First curved chunk: p0 → mid(p1, p2) through p1
+    let prevMid = mid(px[1]!, px[2]!);
+    ctx.lineWidth = widthFor([pressures[0]!, pressures[1]!, pressures[2]!]);
+    ctx.beginPath();
+    ctx.moveTo(first[0], first[1]);
+    ctx.quadraticCurveTo(px[1]![0], px[1]![1], prevMid[0], prevMid[1]);
+    ctx.stroke();
+
+    for (let i = 2; i < n - 1; i++) {
+      const nextMid = i === n - 2 ? ([last[0], last[1]] as const) : mid(px[i]!, px[i + 1]!);
+      ctx.lineWidth = widthFor([pressures[i - 1]!, pressures[i]!, pressures[i + 1]!]);
+      ctx.beginPath();
+      ctx.moveTo(prevMid[0], prevMid[1]);
+      ctx.quadraticCurveTo(px[i]![0], px[i]![1], nextMid[0], nextMid[1]);
+      ctx.stroke();
+      prevMid = nextMid;
+    }
+
+    if (n > 3) {
+      ctx.lineWidth = widthFor([pressures[n - 2]!, pressures[n - 1]!]);
+      ctx.beginPath();
+      ctx.moveTo(prevMid[0], prevMid[1]);
+      ctx.lineTo(last[0], last[1]);
+      ctx.stroke();
+    }
+    ctx.restore();
+    return;
+  }
+
+  const lineWidth = Math.max(0.7, toolWidth(stroke, scale));
+  ctx.globalAlpha = toolAlpha(stroke.tool);
   ctx.lineWidth = lineWidth;
 
   if (px.length === 1) {

@@ -171,8 +171,8 @@ export function WorkspaceHeroMock() {
             <div className="mt-3 overflow-hidden rounded-lg border border-line bg-canvas p-1.5">
               <DrawingPreview
                 drawing={HERO_SKETCH}
-                className="h-[104px] w-full"
-                label="A hand-drawn sketch of mountains, a rain cloud, a sun and a flag at the end of a trail"
+                className="h-[148px] w-full"
+                label="A sketchy hand-drawn bicycle in the rain, with pencil spokes, a rain cloud and a puddle"
               />
             </div>
           </div>

@@ -30,6 +30,7 @@ const GROUPS = [
   {
     title: "Draw mode",
     items: [
+      { label: "Snap a shape (hold still at the end of a stroke)", keys: ["Hold"] },
       { label: "Undo stroke", keys: ["MOD", "Z"] },
       { label: "Redo stroke", keys: ["MOD", "⇧", "Z"] },
     ],

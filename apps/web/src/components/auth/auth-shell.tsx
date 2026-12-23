@@ -46,8 +46,8 @@ export function AuthShell({
             </div>
             <DrawingPreview
               drawing={SKETCH}
-              className="mt-2 h-[126px] w-full rounded-md bg-canvas"
-              label="A hand-drawn sketch of mountains, a rain cloud, a sun and a flag at the end of a trail"
+              className="mt-2 h-[132px] w-full rounded-md bg-canvas"
+              label="A sketchy hand-drawn bicycle in the rain, with pencil spokes, a rain cloud and a puddle"
             />
           </div>
         </div>
