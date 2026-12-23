@@ -1,0 +1,91 @@
+import type { Metadata } from "next";
+import { ArticlePage } from "@/components/site/article-layout";
+
+export const metadata: Metadata = {
+  title: "Changelog",
+  description: "Every release of NotesVault, with what changed.",
+};
+
+const RELEASES = [
+  {
+    version: "1.0",
+    date: "December 2026",
+    title: "First release",
+    changes: [
+      "Accounts with email and password, plus GitHub and Google sign-in",
+      "Rich-text editor with headings, quotes, lists, code and checklists",
+      "Draw mode with pen, pencil, marker, eraser, inks and undo",
+      "Full-text search, tag filters, pinned notes and a 30-day Trash",
+      "Autosave with conflict detection and a local draft backup",
+      "Command palette, keyboard shortcuts and light, dark or system themes",
+      "Markdown import, single-note export and zip export of the whole notebook",
+    ],
+  },
+];
+
+export default function ChangelogPage() {
+  return (
+    <ArticlePage
+      kicker="Changelog"
+      title="What shipped, in order"
+      lead="NotesVault is on its first version. This page lists every release, newest first, with the parts that changed."
+      meta="Last updated December 2026"
+      aside={
+        <div>
+          <h2 className="text-[12px] font-medium tracking-[0.1em] text-ink-3 uppercase">
+            Releases
+          </h2>
+          <ol className="mt-4 space-y-3 border-l border-line pl-4 text-[13.5px]">
+            {RELEASES.map((release) => (
+              <li key={release.version} className="relative">
+                <span className="absolute -left-[21px] top-[7px] h-2 w-2 rounded-full border border-bg bg-accent" />
+                <p className="font-medium text-ink">
+                  {release.version} · <span className="font-normal text-ink-2">{release.date}</span>
+                </p>
+              </li>
+            ))}
+          </ol>
+          <p className="mt-6 text-[13px] leading-relaxed text-ink-3">
+            There is no roadmap hidden behind this page. Anything that ships will be added here with
+            its own date.
+          </p>
+        </div>
+      }
+    >
+      {RELEASES.map((release) => (
+        <section key={release.version} className="not-prose">
+          <div className="flex items-baseline justify-between gap-6 border-t border-line pt-8">
+            <h2 className="font-display text-[30px] leading-tight font-medium tracking-[-0.02em] text-ink">
+              {release.version} — {release.title}
+            </h2>
+            <p className="flex-none text-[13px] text-ink-3">{release.date}</p>
+          </div>
+          <ul className="mt-5 space-y-2.5">
+            {release.changes.map((change) => (
+              <li
+                key={change}
+                className="flex items-start gap-3 text-[15.5px] leading-relaxed text-ink-2"
+              >
+                <span
+                  className="mt-[9px] h-1.5 w-1.5 flex-none rounded-full bg-accent"
+                  aria-hidden
+                />
+                {change}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+
+      <section className="not-prose mt-16 border-t border-line pt-8">
+        <h2 className="font-display text-[30px] leading-tight font-medium tracking-[-0.02em] text-ink">
+          Versioning
+        </h2>
+        <p className="mt-4 max-w-[60ch] text-[15.5px] leading-relaxed text-ink-2">
+          Releases use a simple major number while the app is young. Breaking changes to stored
+          notes or exported Markdown will be called out here before they ship.
+        </p>
+      </section>
+    </ArticlePage>
+  );
+}
