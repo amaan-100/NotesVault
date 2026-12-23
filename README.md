@@ -2,8 +2,9 @@
 
 A free notes app for writing and drawing. Write rich text with checklists, sketch with pen, pencil or marker, and autosave to a private notebook that searches every word.
 
-- **Live site**: add your Vercel URL here after deploying
-- **API**: add your Render URL here after deploying
+- **Live site**: <https://notesvault-xi.vercel.app>
+- **API**: <https://notesvault-api-9r00.onrender.com>
+- **Database**: Neon Postgres (`notesvault`, Singapore)
 
 ## What is inside
 
