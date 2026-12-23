@@ -22,6 +22,7 @@ import {
   Tag,
   Trash2,
 } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 import { DrawingPreview } from "@/components/ui/drawing-preview";
 import { TagPill } from "@/components/ui/tag-pill";
@@ -29,9 +30,33 @@ import { useToast } from "@/components/ui/toast";
 import { ApiError } from "@/lib/api";
 import { fetchNote, patchNote } from "@/lib/notes-api";
 import { syncNoteIntoCaches } from "@/lib/notes-cache";
+import { useTheme } from "@/lib/theme";
 import { cn, formatDateTime, formatRelativeTime } from "@/lib/utils";
-import { DrawEditor } from "./draw-editor";
-import { TextEditor } from "./text-editor";
+
+// The editor engines are the heaviest part of the workspace — load them on demand
+const TextEditor = dynamic(() => import("./text-editor").then((mod) => mod.TextEditor), {
+  ssr: false,
+  loading: () => <EditorLoading label="Loading the text editor…" heightClass="h-[320px]" />,
+});
+const DrawEditor = dynamic(() => import("./draw-editor").then((mod) => mod.DrawEditor), {
+  ssr: false,
+  loading: () => <EditorLoading label="Loading the drawing canvas…" heightClass="h-[360px]" />,
+});
+
+function EditorLoading({ label, heightClass }: { label: string; heightClass: string }) {
+  return (
+    <div
+      className={cn(
+        "flex animate-pulse items-center justify-center rounded-xl border border-line bg-surface-2/30 text-[12px] text-ink-3",
+        heightClass,
+      )}
+      role="status"
+      aria-label={label}
+    >
+      {label}
+    </div>
+  );
+}
 
 type DraftField = "title" | "contentHtml" | "tags" | "drawing";
 
@@ -141,6 +166,7 @@ export function NoteEditor({
 }: NoteEditorProps) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const { resolvedTheme } = useTheme();
 
   const noteQuery = useQuery({
     queryKey: ["note", noteId],
@@ -150,7 +176,6 @@ export function NoteEditor({
 
   const [title, setTitle] = useState("");
   const [tagsInput, setTagsInput] = useState("");
-  const [contentHtml, setContentHtml] = useState("");
   const [drawing, setDrawing] = useState<Drawing | null>(null);
   const [mode, setMode] = useState<"text" | "draw">("text");
   const [status, setStatus] = useState<"idle" | "dirty" | "saving" | "saved" | "error">("saved");
@@ -193,7 +218,6 @@ export function NoteEditor({
     setConflictNote(null);
     setTitle(draft.title);
     setTagsInput(draft.tagsInput);
-    setContentHtml(draft.contentHtml);
     setDrawing(draft.drawing);
     setSyncVersion((v) => v + 1);
     setErrorMessage("");
@@ -420,8 +444,9 @@ export function NoteEditor({
 
   function updateContent(html: string) {
     if (html === draftRef.current.contentHtml) return;
+    // The TipTap editor owns the live HTML; keeping it in a ref avoids re-rendering this whole
+    // pane on every keystroke. Draft state for the editor comes from this ref on remount.
     draftRef.current = { ...draftRef.current, contentHtml: html };
-    setContentHtml(html);
     touch(["contentHtml"]);
   }
 
@@ -555,7 +580,6 @@ export function NoteEditor({
     dirtyRef.current = new Set<DraftField>(["title", "contentHtml", "tags", "drawing"]);
     setTitle(saved.draft.title);
     setTagsInput(saved.draft.tagsInput);
-    setContentHtml(saved.draft.contentHtml);
     setDrawing(saved.draft.drawing);
     setSyncVersion((v) => v + 1);
     setRecovery(null);
@@ -695,6 +719,7 @@ export function NoteEditor({
                   drawing={note.drawing}
                   className="h-[260px] w-full"
                   label="Drawing in this note"
+                  theme={resolvedTheme}
                 />
               </div>
             )}
@@ -918,7 +943,7 @@ export function NoteEditor({
             {mode === "text" ? (
               <TextEditor
                 key={`text-${noteId}`}
-                initialHtml={contentHtml}
+                initialHtml={draftRef.current.contentHtml}
                 syncVersion={syncVersion}
                 onChange={updateContent}
               />

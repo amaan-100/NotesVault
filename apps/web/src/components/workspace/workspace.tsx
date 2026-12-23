@@ -8,7 +8,6 @@ import {
   TRASH_RETENTION_LABEL,
 } from "@notesvault/shared";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import JSZip from "jszip";
 import {
   Download,
   FileDown,
@@ -391,6 +390,8 @@ function Notebook({
         toast("There are no notes to export yet.", "info");
         return;
       }
+      // Load the zip library only when someone actually exports the whole notebook
+      const { default: JSZip } = await import("jszip");
       const zip = new JSZip();
       const used = new Map<string, number>();
       for (let i = 0; i < list.notes.length; i += 4) {
@@ -633,7 +634,7 @@ function Notebook({
   const searchValue = q;
 
   return (
-    <div className="flex h-svh overflow-hidden bg-bg text-ink">
+    <div className="nv-app flex h-svh overflow-hidden bg-bg text-ink">
       {sidebarOpen && (
         <div
           className="fixed inset-0 z-30 bg-[var(--overlay)] lg:hidden"

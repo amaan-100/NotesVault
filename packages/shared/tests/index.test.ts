@@ -36,6 +36,22 @@ describe("drawing schema", () => {
       }),
     ).toThrow();
   });
+
+  it("accepts an optional canvas aspect ratio", () => {
+    const ok = drawingSchema.parse({
+      version: 1,
+      aspect: 1.6,
+      strokes: [{ tool: "pen", color: "#000000", size: 4, points: [[0.1, 0.2]] }],
+    });
+    expect(ok.aspect).toBe(1.6);
+    expect(
+      drawingSchema.safeParse({
+        version: 1,
+        aspect: 12,
+        strokes: [{ tool: "pen", color: "#000000", size: 4, points: [[0.1, 0.2]] }],
+      }).success,
+    ).toBe(false);
+  });
 });
 
 describe("register schema", () => {

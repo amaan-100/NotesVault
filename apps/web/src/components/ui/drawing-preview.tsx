@@ -2,17 +2,19 @@
 
 import type { Drawing } from "@notesvault/shared";
 import { useEffect, useRef } from "react";
-import { renderDrawing } from "@/lib/drawing";
+import { type InkTheme, renderDrawing } from "@/lib/drawing";
 import { cn } from "@/lib/utils";
 
 export function DrawingPreview({
   drawing,
   className,
   label,
+  theme = "light",
 }: {
   drawing: Drawing | null | undefined;
   className?: string;
   label?: string;
+  theme?: InkTheme;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -34,14 +36,14 @@ export function DrawingPreview({
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      renderDrawing(ctx, drawing, width, height);
+      renderDrawing(ctx, drawing, width, height, undefined, theme);
     };
 
     paint();
     const observer = new ResizeObserver(paint);
     observer.observe(parent);
     return () => observer.disconnect();
-  }, [drawing]);
+  }, [drawing, theme]);
 
   if (!drawing || drawing.strokes.length === 0) return null;
 

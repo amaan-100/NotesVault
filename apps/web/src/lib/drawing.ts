@@ -1,5 +1,10 @@
 import type { Drawing, DrawingPoint, DrawingStroke, DrawingTool } from "@notesvault/shared";
 
+export type InkTheme = "light" | "dark";
+
+/** Aspect ratio assumed for older drawings saved before the aspect field existed. */
+export const DEFAULT_DRAWING_ASPECT = 1.5;
+
 export function toolWidth(stroke: Pick<DrawingStroke, "tool" | "size">, scale: number): number {
   const base = stroke.size * scale;
   switch (stroke.tool) {
@@ -23,32 +28,128 @@ export function toolAlpha(tool: DrawingTool): number {
   }
 }
 
+// ── Theme-aware ink ───────────────────────────────────────────────────────
+// Like Apple Notes / Freeform, ink colours adapt to the background: dark ink is lightened on a
+// dark canvas and very light ink is darkened on a light canvas, so drawings stay readable when
+// the app theme changes without changing the stored strokes.
+
+function hexToRgb(hex: string): [number, number, number] {
+  const value = hex.replace("#", "");
+  const r = Number.parseInt(value.slice(0, 2), 16);
+  const g = Number.parseInt(value.slice(2, 4), 16);
+  const b = Number.parseInt(value.slice(4, 6), 16);
+  return [r, g, b];
+}
+
+function rgbToHsl(r: number, g: number, b: number): [number, number, number] {
+  const rn = r / 255;
+  const gn = g / 255;
+  const bn = b / 255;
+  const max = Math.max(rn, gn, bn);
+  const min = Math.min(rn, gn, bn);
+  const l = (max + min) / 2;
+  if (max === min) return [0, 0, l];
+  const d = max - min;
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  let h: number;
+  switch (max) {
+    case rn:
+      h = (gn - bn) / d + (gn < bn ? 6 : 0);
+      break;
+    case gn:
+      h = (bn - rn) / d + 2;
+      break;
+    default:
+      h = (rn - gn) / d + 4;
+  }
+  return [h / 6, s, l];
+}
+
+function hslToHex(h: number, s: number, l: number): string {
+  const hue = ((h % 1) + 1) % 1;
+  const sat = Math.min(1, Math.max(0, s));
+  const light = Math.min(1, Math.max(0, l));
+  const channel = (n: number) => {
+    const k = (n + hue * 12) % 12;
+    const a = sat * Math.min(light, 1 - light);
+    const value = light - a * Math.max(-1, Math.min(k - 3, Math.min(9 - k, 1)));
+    return Math.round(value * 255)
+      .toString(16)
+      .padStart(2, "0");
+  };
+  return `#${channel(0)}${channel(8)}${channel(4)}`.toUpperCase();
+}
+
 /**
- * Draws one stroke into a 2D context. Points are normalised (0..1); the context is expected to
- * be scaled so that (width, height) are CSS pixels.
+ * Returns the colour a stroke should be drawn in for the current theme. Mid-tone and already
+ * appropriate colours pass through unchanged; near-black ink becomes light on dark and near-white
+ * ink becomes dark on light. Hue is preserved so blue inks stay blue.
+ */
+export function adaptInkColor(hex: string, theme: InkTheme): string {
+  if (!/^#[0-9a-fA-F]{6}$/.test(hex)) return hex;
+  const [r, g, b] = hexToRgb(hex);
+  const [h, s, l] = rgbToHsl(r, g, b);
+
+  if (theme === "dark") {
+    // Anything darker than a mid tone is lifted into a light, readable version of itself.
+    if (l >= 0.56) return hex.toUpperCase();
+    const lifted = 0.9 - l * 0.62;
+    return hslToHex(h, s, Math.min(0.9, Math.max(0.6, lifted)));
+  }
+
+  // Light theme: knock back very light inks (e.g. strokes drawn with light ink in dark mode).
+  if (l <= 0.62) return hex.toUpperCase();
+  const lowered = Math.max(0.16, 1 - l * 0.78);
+  return hslToHex(h, Math.min(s, 0.72), lowered);
+}
+
+// ── Viewport fitting ──────────────────────────────────────────────────────
+
+export interface DrawViewport {
+  /** Width, height and offset (CSS px) of the drawing area inside the target canvas */
+  dw: number;
+  dh: number;
+  ox: number;
+  oy: number;
+  aspect: number;
+}
+
+/** Fits a drawing's aspect ratio inside a box without stretching it (letterboxed). */
+export function fitViewport(width: number, height: number, aspect: number): DrawViewport {
+  const a = Math.min(8, Math.max(0.2, aspect || DEFAULT_DRAWING_ASPECT));
+  const scale = Math.min(width, height * a);
+  const dw = Math.max(1, scale);
+  const dh = Math.max(1, scale / a);
+  return { dw, dh, ox: (width - dw) / 2, oy: (height - dh) / 2, aspect: a };
+}
+
+/**
+ * Draws one stroke into a 2D context. Points are normalised (0..1) inside the viewport.
  */
 export function drawStroke(
   ctx: CanvasRenderingContext2D,
   stroke: Pick<DrawingStroke, "tool" | "color" | "size">,
   points: readonly DrawingPoint[],
-  width: number,
-  height: number,
+  viewport: DrawViewport,
+  theme: InkTheme = "light",
 ) {
-  if (points.length === 0 || width <= 0 || height <= 0) return;
-  const scale = Math.max(0.16, width / 720);
+  if (points.length === 0 || viewport.dw <= 0 || viewport.dh <= 0) return;
+  const { dw, dh, ox, oy } = viewport;
+  const scale = Math.max(0.16, dw / 720);
   let lineWidth = Math.max(0.7, toolWidth(stroke, scale));
   if (stroke.tool === "pen" && points.some((p) => p[2] !== undefined)) {
     const pressures = points.map((p) => p[2] ?? 0.5);
     const avg = pressures.reduce((sum, v) => sum + v, 0) / pressures.length;
     lineWidth *= 0.78 + avg * 0.5;
   }
-  const px = points.map((p) => [p[0] * width, p[1] * height] as const);
+  const color = adaptInkColor(stroke.color, theme);
+  const px = points.map((p) => [ox + p[0] * dw, oy + p[1] * dh] as const);
   const first = px[0]!;
 
   ctx.save();
   ctx.globalAlpha = toolAlpha(stroke.tool);
-  ctx.strokeStyle = stroke.color;
-  ctx.fillStyle = stroke.color;
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
   ctx.lineWidth = lineWidth;
@@ -90,16 +191,18 @@ export function renderDrawing(
   width: number,
   height: number,
   visiblePoints?: number,
+  theme: InkTheme = "light",
 ) {
   ctx.clearRect(0, 0, width, height);
   if (!drawing || drawing.strokes.length === 0) return;
+  const viewport = fitViewport(width, height, drawing.aspect ?? DEFAULT_DRAWING_ASPECT);
   let remaining = visiblePoints ?? Number.POSITIVE_INFINITY;
   for (const stroke of drawing.strokes) {
     if (remaining <= 0) break;
     const points =
       remaining >= stroke.points.length ? stroke.points : stroke.points.slice(0, remaining);
     remaining -= stroke.points.length;
-    drawStroke(ctx, stroke, points, width, height);
+    drawStroke(ctx, stroke, points, viewport, theme);
   }
 }
 
@@ -135,7 +238,7 @@ function segmentDistanceSq(
 
 /**
  * Object eraser: removes every stroke that passes within `radius` (in normalised width units) of
- * the pointer position. `aspect` is canvas height / width so the hit area stays circular.
+ * the pointer position. `aspect` is viewport height / width so the hit area stays circular.
  */
 export function eraseStrokesAt(
   strokes: readonly DrawingStroke[],
@@ -149,7 +252,6 @@ export function eraseStrokesAt(
   let changed = false;
 
   for (const stroke of strokes) {
-    const extra = false;
     let hit = false;
     const pts = stroke.points;
     if (pts.length === 1) {
@@ -168,29 +270,9 @@ export function eraseStrokesAt(
         }
       }
     }
-    if (hit || extra) changed = true;
+    if (hit) changed = true;
     else kept.push(stroke);
   }
 
   return { strokes: kept, changed };
-}
-
-export function strokeToSvgPath(stroke: DrawingStroke, width: number, height: number): string {
-  const pts = stroke.points.map((p) => [p[0] * width, p[1] * height] as const);
-  if (pts.length === 0) return "";
-  const first = pts[0]!;
-  let d = `M ${first[0].toFixed(1)} ${first[1].toFixed(1)}`;
-  if (pts.length === 2) {
-    const second = pts[1]!;
-    d += ` L ${second[0].toFixed(1)} ${second[1].toFixed(1)}`;
-    return d;
-  }
-  for (let i = 1; i < pts.length - 1; i++) {
-    const c = pts[i]!;
-    const n = pts[i + 1]!;
-    d += ` Q ${c[0].toFixed(1)} ${c[1].toFixed(1)} ${((c[0] + n[0]) / 2).toFixed(1)} ${((c[1] + n[1]) / 2).toFixed(1)}`;
-  }
-  const last = pts[pts.length - 1]!;
-  d += ` L ${last[0].toFixed(1)} ${last[1].toFixed(1)}`;
-  return d;
 }

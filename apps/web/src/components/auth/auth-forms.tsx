@@ -136,14 +136,13 @@ function Providers({ mode }: { mode: "login" | "register" }) {
 
 function useRedirectIfSignedIn() {
   const router = useRouter();
-  const { data, isPending } = authClient.useSession();
+  const { data } = authClient.useSession();
   useEffect(() => {
     if (data?.user) {
       setSignedInHint(true);
       router.replace("/app");
     }
   }, [data?.user, router]);
-  return isPending;
 }
 
 export function LoginForm() {
@@ -153,7 +152,7 @@ export function LoginForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const pendingSession = useRedirectIfSignedIn();
+  useRedirectIfSignedIn();
   const emailId = useId();
   const passwordId = useId();
 
@@ -182,10 +181,6 @@ export function LoginForm() {
       setError("Could not reach the server. Check your connection and try again.");
       setSubmitting(false);
     }
-  }
-
-  if (pendingSession) {
-    return <div className="h-[420px] animate-pulse rounded-2xl bg-surface-2/60" aria-hidden />;
   }
 
   return (
@@ -282,7 +277,7 @@ export function RegisterForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const pendingSession = useRedirectIfSignedIn();
+  useRedirectIfSignedIn();
   const nameId = useId();
   const emailId = useId();
   const passwordId = useId();
@@ -316,10 +311,6 @@ export function RegisterForm() {
       setError("Could not reach the server. Check your connection and try again.");
       setSubmitting(false);
     }
-  }
-
-  if (pendingSession) {
-    return <div className="h-[520px] animate-pulse rounded-2xl bg-surface-2/60" aria-hidden />;
   }
 
   return (

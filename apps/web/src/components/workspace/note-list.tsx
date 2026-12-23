@@ -271,21 +271,8 @@ export function NoteList({
                       active ? "bg-accent-soft/65" : "hover:bg-surface-2/60",
                     )}
                   >
-                    <span className="flex items-start justify-between gap-2">
-                      <span className="min-w-0 flex-1 truncate text-[14px] leading-snug font-medium text-ink">
-                        {note.title || "Untitled"}
-                      </span>
-                      <span
-                        className={cn(
-                          "mt-0.5 flex flex-none items-center gap-1 text-ink-3",
-                          isTrash && "pr-14",
-                        )}
-                      >
-                        {note.hasDrawing && <PenLine size={12} aria-label="Has a drawing" />}
-                        {note.pinned && !isTrash && (
-                          <Pin size={12} className="fill-current text-accent" aria-label="Pinned" />
-                        )}
-                      </span>
+                    <span className="block truncate text-[14px] leading-snug font-medium text-ink">
+                      {note.title || "Untitled"}
                     </span>
 
                     <span
@@ -308,43 +295,63 @@ export function NoteList({
                       </span>
                     )}
 
-                    <span className="mt-2 block text-[10.5px] text-ink-3">
-                      {isTrash
-                        ? `Deleted ${formatRelativeTime(note.trashedAt ?? note.updatedAt)}`
-                        : `Edited ${formatRelativeTime(note.updatedAt)}`}
+                    <span
+                      className={cn(
+                        "mt-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10.5px] text-ink-3",
+                        isTrash ? "pr-[72px]" : "pr-9",
+                      )}
+                    >
+                      <span>
+                        {isTrash
+                          ? `Deleted ${formatRelativeTime(note.trashedAt ?? note.updatedAt)}`
+                          : `Edited ${formatRelativeTime(note.updatedAt)}`}
+                      </span>
+                      {note.hasDrawing && (
+                        <span
+                          className="inline-flex items-center gap-1"
+                          title="This note includes a drawing"
+                        >
+                          <PenLine size={11} aria-hidden /> Drawing
+                        </span>
+                      )}
+                      {note.pinned && !isTrash && (
+                        <span className="inline-flex items-center gap-1 text-accent">
+                          <Pin size={11} className="fill-current" aria-hidden /> Pinned
+                        </span>
+                      )}
                     </span>
                   </button>
 
                   {isTrash ? (
-                    <span className="absolute top-2 right-2 flex items-center gap-0.5">
+                    <span className="absolute right-2 bottom-2 flex items-center gap-0.5">
                       <button
                         type="button"
                         title="Restore note"
-                        aria-label={`Restore ${note.title}`}
+                        aria-label={`Restore ${note.title || "Untitled"}`}
                         onClick={() => onRestoreRequest(note)}
-                        className="inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-2 transition-colors hover:bg-accent-soft hover:text-accent"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-2 transition-colors hover:bg-accent-soft hover:text-accent"
                       >
-                        <RotateCcw size={13} />
+                        <RotateCcw size={14} />
                       </button>
                       <button
                         type="button"
                         title="Delete forever"
-                        aria-label={`Delete ${note.title} forever`}
+                        aria-label={`Delete ${note.title || "Untitled"} forever`}
                         onClick={() => onDeleteForeverRequest(note)}
-                        className="inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-2 transition-colors hover:bg-danger-soft hover:text-danger"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-2 transition-colors hover:bg-danger-soft hover:text-danger"
                       >
-                        <Trash2 size={13} />
+                        <Trash2 size={14} />
                       </button>
                     </span>
                   ) : (
                     <button
                       type="button"
                       title="Move to Trash"
-                      aria-label={`Move ${note.title} to Trash`}
+                      aria-label={`Move ${note.title || "Untitled"} to Trash`}
                       onClick={() => onTrashRequest(note)}
-                      className="absolute top-2 right-2 inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-3 opacity-0 transition-[opacity,background-color,color] hover:bg-danger-soft hover:text-danger focus-visible:opacity-100 group-hover:opacity-100"
+                      className="absolute right-2 bottom-2 inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-3/70 transition-[opacity,background-color,color] hover:bg-danger-soft hover:text-danger focus-visible:opacity-100 md:pointer-events-none md:opacity-0 md:group-hover:pointer-events-auto md:group-hover:opacity-100"
                     >
-                      <Trash2 size={13} />
+                      <Trash2 size={14} />
                     </button>
                   )}
                 </li>

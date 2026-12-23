@@ -15,7 +15,7 @@ import { type NoteRow, notes } from "../db/schema";
 import { errorBody, escapeLike, notFound } from "../lib/http";
 import { markdownToNoteHtml, noteToMarkdown } from "../lib/markdown";
 import { htmlToPlainText, sanitizeNoteHtml, sanitizeTitle } from "../lib/sanitize";
-import { toNote, toNoteSummary } from "../lib/serialize";
+import { toNote, toNoteSummary, toNoteSummaryFromList } from "../lib/serialize";
 import { type AppEnv, requireAuth } from "../middleware/auth";
 
 export const notesRoutes = new Hono<AppEnv>();
@@ -83,13 +83,25 @@ notesRoutes.get("/", zValidator("query", noteListQuerySchema), async (c) => {
         : [desc(notes.createdAt)];
 
   const rows = await db
-    .select()
+    .select({
+      id: notes.id,
+      title: notes.title,
+      contentText: notes.contentText,
+      tags: notes.tags,
+      pinned: notes.pinned,
+      trashedAt: notes.trashedAt,
+      version: notes.version,
+      createdAt: notes.createdAt,
+      updatedAt: notes.updatedAt,
+      // Only ask the database whether a drawing exists — don't transfer stroke JSON for lists
+      hasDrawing: sql<boolean>`CASE WHEN ${notes.drawing} IS NOT NULL AND jsonb_array_length(COALESCE(${notes.drawing}->'strokes', '[]'::jsonb)) > 0 THEN true ELSE false END`,
+    })
     .from(notes)
     .where(and(...conditions))
     .orderBy(...orderBy)
     .limit(500);
 
-  return c.json({ notes: rows.map(toNoteSummary) });
+  return c.json({ notes: rows.map(toNoteSummaryFromList) });
 });
 
 // ── Create ────────────────────────────────────────────────────────────────

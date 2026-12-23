@@ -168,18 +168,18 @@ export function WorkspaceHeroMock() {
               </blockquote>
             </div>
 
-            <div className="mt-3 overflow-hidden rounded-lg border border-line bg-canvas p-1">
+            <div className="mt-3 overflow-hidden rounded-lg border border-line bg-canvas p-1.5">
               <DrawingPreview
                 drawing={HERO_SKETCH}
-                className="h-[74px] w-full"
-                label="A sketch of hills, a sun and a wave"
+                className="h-[104px] w-full"
+                label="A hand-drawn sketch of mountains, a rain cloud, a sun and a flag at the end of a trail"
               />
             </div>
           </div>
         </div>
       </div>
 
-      <div className="absolute -left-5 bottom-7 hidden items-center gap-2.5 rounded-xl border border-line bg-surface px-3.5 py-2.5 shadow-[var(--shadow-soft)] lg:flex">
+      <div className="absolute -bottom-4 -left-6 hidden items-center gap-2.5 rounded-xl border border-line bg-surface px-3.5 py-2.5 shadow-[var(--shadow-soft)] lg:flex">
         <span className="flex h-7 w-7 items-center justify-center rounded-full bg-ok-soft text-ok">
           <Check size={14} strokeWidth={2.4} />
         </span>

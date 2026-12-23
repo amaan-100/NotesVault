@@ -67,6 +67,8 @@ export const drawingStrokeSchema = z.object({
 
 export const drawingSchema = z.object({
   version: z.literal(1),
+  /** Width / height ratio of the canvas the strokes were drawn on (keeps proportions when resized) */
+  aspect: z.number().min(0.2).max(8).optional(),
   strokes: z.array(drawingStrokeSchema).max(LIMITS.drawingStrokesMax),
 });
 
