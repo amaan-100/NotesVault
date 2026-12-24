@@ -8,6 +8,17 @@ export const metadata: Metadata = {
 
 const RELEASES = [
   {
+    version: "1.1",
+    date: "December 2026",
+    title: "New address and managed sign-in",
+    changes: [
+      "New address: thenotesvault.vercel.app",
+      "Accounts moved to Neon Auth (managed Better Auth), with Google sign-in",
+      "Hold-to-snap shapes in Draw mode and ink that adapts to light and dark themes",
+      "Clearer note-card actions and faster loading of the editor and drawing tools",
+    ],
+  },
+  {
     version: "1.0",
     date: "December 2026",
     title: "First release",
@@ -28,7 +39,7 @@ export default function ChangelogPage() {
     <ArticlePage
       kicker="Changelog"
       title="What shipped, in order"
-      lead="NotesVault is on its first version. This page lists every release, newest first, with the parts that changed."
+      lead="Every release of NotesVault, newest first, with the parts that changed."
       meta="Last updated December 2026"
       aside={
         <div>

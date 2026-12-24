@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useState } from "react";
 import { buttonStyles } from "@/components/ui/button";
-import { authClient } from "@/lib/auth-client";
+import { authClient, authErrorMessage } from "@/lib/auth-client";
 import { setSignedInHint } from "@/lib/session-hint";
 import { cn } from "@/lib/utils";
 
@@ -84,11 +84,11 @@ function Providers({ mode }: { mode: "login" | "register" }) {
       const result = await authClient.signIn.social({ provider, callbackURL: "/app" });
       if (result?.error) {
         setPending(null);
-        setError(result.error.message ?? "Could not start sign-in. Try again.");
+        setError(authErrorMessage(result.error, "Could not start sign-in. Try again."));
       }
-    } catch {
+    } catch (error) {
       setPending(null);
-      setError("Could not start sign-in. Try again.");
+      setError(authErrorMessage(error, "Could not start sign-in. Try again."));
     }
   }
 
@@ -171,14 +171,16 @@ export function LoginForm() {
         password: parsed.data.password,
       });
       if (result.error) {
-        setError(result.error.message ?? "Invalid email or password.");
+        setError(authErrorMessage(result.error, "Invalid email or password."));
         setSubmitting(false);
         return;
       }
       setSignedInHint(true);
       router.replace("/app");
-    } catch {
-      setError("Could not reach the server. Check your connection and try again.");
+    } catch (error) {
+      setError(
+        authErrorMessage(error, "Could not reach the server. Check your connection and try again."),
+      );
       setSubmitting(false);
     }
   }
@@ -299,16 +301,20 @@ export function RegisterForm() {
       });
       if (result.error) {
         setError(
-          result.error.message ??
+          authErrorMessage(
+            result.error,
             "Could not create the account. That email may already be registered.",
+          ),
         );
         setSubmitting(false);
         return;
       }
       setSignedInHint(true);
       router.replace("/app");
-    } catch {
-      setError("Could not reach the server. Check your connection and try again.");
+    } catch (error) {
+      setError(
+        authErrorMessage(error, "Could not reach the server. Check your connection and try again."),
+      );
       setSubmitting(false);
     }
   }

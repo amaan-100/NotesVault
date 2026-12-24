@@ -15,6 +15,13 @@
       "when": 1798018382136,
       "tag": "0001_notes_search_trigger",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798096186905,
+      "tag": "0002_neon_auth_cutover",
+      "breakpoints": true
     }
   ]
 }

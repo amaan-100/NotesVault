@@ -1,20 +1,30 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, describe, expect, it } from "vitest";
 import { app } from "../src/app";
 import { db, pool } from "../src/db/client";
-import { user } from "../src/db/schema";
+import { notes } from "../src/db/schema";
+import { env } from "../src/env";
 
-const hasDb = Boolean(process.env.DATABASE_URL ?? true);
+const AUTH_ORIGIN = env.NEON_AUTH_BASE_URL.replace(/\/$/, "");
+const hasDb = Boolean(env.DATABASE_URL);
 const email = `test-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.com`;
 const password = "correct-horse-battery";
 
 let cookie = "";
+let authUserId = "";
 
 function request(path: string, init: RequestInit = {}) {
   const headers = new Headers(init.headers);
   if (cookie) headers.set("cookie", cookie);
   if (init.body && !headers.has("content-type")) headers.set("content-type", "application/json");
   return app.request(path, { ...init, headers });
+}
+
+function authRequest(path: string, init: RequestInit = {}) {
+  const headers = new Headers(init.headers);
+  headers.set("origin", env.WEB_ORIGIN);
+  if (init.body && !headers.has("content-type")) headers.set("content-type", "application/json");
+  return fetch(`${AUTH_ORIGIN}${path}`, { ...init, headers });
 }
 
 function captureCookies(res: Response) {
@@ -29,12 +39,20 @@ function captureCookies(res: Response) {
     const idx = first.indexOf("=");
     if (idx > 0) jar.set(first.slice(0, idx), first.slice(idx + 1));
   }
-  cookie = [...jar.entries()].map(([k, v]) => `${k}=${v}`).join("; ");
+  cookie = [...jar.entries()]
+    .filter(([, value]) => value.length > 0)
+    .map(([k, v]) => `${k}=${v}`)
+    .join("; ");
 }
 
-describe.skipIf(!hasDb)("notes API (integration, real database)", () => {
+describe.skipIf(!hasDb)("notes API (integration, real database + Neon Auth)", () => {
   afterAll(async () => {
-    await db.delete(user).where(eq(user.email, email));
+    if (authUserId) {
+      await db.delete(notes).where(eq(notes.userId, authUserId));
+      await db.execute(sql`delete from neon_auth.session where "userId" = ${authUserId}::uuid`);
+      await db.execute(sql`delete from neon_auth.account where "userId" = ${authUserId}::uuid`);
+      await db.execute(sql`delete from neon_auth."user" where id = ${authUserId}::uuid`);
+    }
     await pool.end();
   });
 
@@ -50,19 +68,27 @@ describe.skipIf(!hasDb)("notes API (integration, real database)", () => {
     expect(res.status).toBe(401);
   });
 
-  it("signs up and returns a session cookie", async () => {
-    const res = await request("/api/auth/sign-up/email", {
+  it("signs up with Neon Auth and accepts the forwarded session cookie", async () => {
+    const res = await authRequest("/sign-up/email", {
       method: "POST",
       body: JSON.stringify({ name: "Test User", email, password }),
     });
     expect(res.status).toBe(200);
+    const body = await res.json();
+    authUserId = body.user.id;
     captureCookies(res);
     expect(cookie).toContain("session_token");
 
-    const me = await request("/api/auth/get-session");
-    expect(me.status).toBe(200);
-    const session = await me.json();
-    expect(session.user.email).toBe(email);
+    const list = await request("/api/notes");
+    expect(list.status).toBe(200);
+  });
+
+  it("rejects a tampered session cookie", async () => {
+    const real = cookie;
+    cookie = `${real.split("=")[0]}=not-a-real-token`;
+    const res = await request("/api/notes");
+    expect(res.status).toBe(401);
+    cookie = real;
   });
 
   let noteId = "";
@@ -220,9 +246,11 @@ describe.skipIf(!hasDb)("notes API (integration, real database)", () => {
   });
 
   it("logs out", async () => {
-    const res = await request("/api/auth/sign-out", { method: "POST" });
+    const res = await authRequest("/sign-out", { method: "POST" });
     expect(res.status).toBe(200);
     captureCookies(res);
-    cookie = "";
+
+    const afterLogout = await request("/api/notes");
+    expect(afterLogout.status).toBe(401);
   });
 });

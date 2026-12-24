@@ -6,12 +6,15 @@ const nextConfig: NextConfig = {
   transpilePackages: ["@notesvault/shared"],
   poweredByHeader: false,
   async rewrites() {
-    return [
-      {
-        source: "/api/:path*",
-        destination: `${apiOrigin}/api/:path*`,
-      },
-    ];
+    // `/api/auth/*` (Neon Auth proxy) and `/api/config` are handled by Next.js
+    // route handlers in this app. External rewrites are checked before dynamic
+    // routes, so list the API paths that go to the Hono service explicitly
+    // instead of proxying all of `/api/*`.
+    const proxied = ["/api/health", "/api/notes", "/api/notes/:path*", "/api/tags"];
+    return proxied.map((source) => ({
+      source,
+      destination: `${apiOrigin}${source}`,
+    }));
   },
   async headers() {
     return [

@@ -4,9 +4,8 @@ import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
 import { secureHeaders } from "hono/secure-headers";
-import { auth } from "./auth";
 import { db } from "./db/client";
-import { env, oauthEnabled } from "./env";
+import { env } from "./env";
 import { AppError, errorBody } from "./lib/http";
 import { notesRoutes } from "./routes/notes";
 import { tagsRoutes } from "./routes/tags";
@@ -48,10 +47,6 @@ app.get("/api/health", async (c) => {
     return c.json({ ok: false }, 503);
   }
 });
-
-app.get("/api/config", (c) => c.json({ providers: oauthEnabled }));
-
-app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));
 
 app.route("/api/notes", notesRoutes);
 app.route("/api/tags", tagsRoutes);
