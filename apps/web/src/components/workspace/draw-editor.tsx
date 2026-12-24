@@ -8,6 +8,8 @@ import {
   adaptInkColor,
   type DrawViewport,
   drawStroke,
+  type EraserMode,
+  eraseAreaAt,
   eraseStrokesAt,
   fitViewport,
 } from "@/lib/drawing";
@@ -27,7 +29,7 @@ interface DrawEditorProps {
 }
 
 type ActiveTool = DrawingTool | "eraser";
-type ToolOption = { tool: ActiveTool; color: string; size: number };
+type ToolOption = { tool: ActiveTool; color: string; size: number; eraserMode: EraserMode };
 type HistoryEntry = { strokes: DrawingStroke[]; aspect: number | null };
 
 const TOOLS: Array<{ id: DrawingTool; label: string; icon: React.ReactNode }> = [
@@ -50,11 +52,17 @@ export function DrawEditor({ initialDrawing, syncVersion, onChange }: DrawEditor
   const { resolvedTheme } = useTheme();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
+  const eraserCursorRef = useRef<HTMLDivElement | null>(null);
   const strokesRef = useRef<DrawingStroke[]>(initialDrawing?.strokes ?? []);
   const aspectRef = useRef<number | null>(initialDrawing?.aspect ?? null);
   const pastRef = useRef<HistoryEntry[]>([]);
   const futureRef = useRef<HistoryEntry[]>([]);
-  const optionsRef = useRef<ToolOption>({ tool: "pen", color: DRAW_COLORS[0], size: 4 });
+  const optionsRef = useRef<ToolOption>({
+    tool: "pen",
+    color: DRAW_COLORS[0],
+    size: 4,
+    eraserMode: "area",
+  });
   const themeRef = useRef<"light" | "dark">(resolvedTheme);
   const onChangeRef = useRef(onChange);
   const controllerRef = useRef<{
@@ -70,6 +78,13 @@ export function DrawEditor({ initialDrawing, syncVersion, onChange }: DrawEditor
   const [strokeCount, setStrokeCount] = useState(strokesRef.current.length);
   const [historyTick, setHistoryTick] = useState(0);
   const [customColor, setCustomColor] = useState("#7A4B2A");
+  const [eraserMode, setEraserMode] = useState<EraserMode>(() => {
+    try {
+      return window.localStorage.getItem("nv-eraser-mode") === "stroke" ? "stroke" : "area";
+    } catch {
+      return "area";
+    }
+  });
   const [snapEnabled, setSnapEnabled] = useState(() => {
     try {
       return window.localStorage.getItem("nv-snap-shapes") !== "0";
@@ -78,6 +93,14 @@ export function DrawEditor({ initialDrawing, syncVersion, onChange }: DrawEditor
     }
   });
   const snapEnabledRef = useRef(snapEnabled);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem("nv-eraser-mode", eraserMode);
+    } catch {
+      // ignore storage errors
+    }
+  }, [eraserMode]);
 
   useEffect(() => {
     snapEnabledRef.current = snapEnabled;
@@ -93,8 +116,8 @@ export function DrawEditor({ initialDrawing, syncVersion, onChange }: DrawEditor
   }, [onChange]);
 
   useEffect(() => {
-    optionsRef.current = { tool, color, size };
-  }, [tool, color, size]);
+    optionsRef.current = { tool, color, size, eraserMode };
+  }, [tool, color, size, eraserMode]);
 
   themeRef.current = resolvedTheme;
   // biome-ignore lint/correctness/useExhaustiveDependencies: repaint when the theme flips so ink colours adapt
@@ -122,6 +145,7 @@ export function DrawEditor({ initialDrawing, syncVersion, onChange }: DrawEditor
     let erasing = false;
     let eraseBase: DrawingStroke[] = [];
     let didErase = false;
+    let lastErasePoint: [number, number] | null = null;
 
     const computeViewport = () => {
       const aspect = aspectRef.current ?? width / Math.max(height, 1);
@@ -187,20 +211,68 @@ export function DrawEditor({ initialDrawing, syncVersion, onChange }: DrawEditor
       setHistoryTick((t) => t + 1);
     };
 
+    const positionEraserCursor = (event: PointerEvent | null, hide = false) => {
+      const ring = eraserCursorRef.current;
+      if (!ring) return;
+      if (hide || !event || optionsRef.current.tool !== "eraser" || event.pointerType === "touch") {
+        ring.style.opacity = "0";
+        return;
+      }
+      const rect = canvas.getBoundingClientRect();
+      const diameter = (7 + optionsRef.current.size * 2.1) * 2;
+      ring.style.width = `${diameter}px`;
+      ring.style.height = `${diameter}px`;
+      ring.style.transform = `translate(${event.clientX - rect.left - diameter / 2}px, ${
+        event.clientY - rect.top - diameter / 2
+      }px)`;
+      ring.style.opacity = "1";
+    };
+
     const eraseAt = (point: [number, number, number]) => {
-      const { size: brushSize } = optionsRef.current;
+      const { size: brushSize, eraserMode: mode } = optionsRef.current;
       const radius = (7 + brushSize * 2.1) / Math.max(viewport.dw, 1);
-      const result = eraseStrokesAt(
-        strokesRef.current,
-        point[0],
-        point[1],
-        radius,
-        viewport.dh / viewport.dw,
-      );
-      if (!result.changed) return;
-      strokesRef.current = result.strokes;
+      const aspect = viewport.dh / viewport.dw;
+
+      if (mode === "stroke") {
+        // Whole-stroke eraser: removes every line the eraser touches.
+        const result = eraseStrokesAt(strokesRef.current, point[0], point[1], radius, aspect);
+        if (!result.changed) return;
+        strokesRef.current = result.strokes;
+        didErase = true;
+        setStrokeCount(result.strokes.length);
+        schedulePaint();
+        return;
+      }
+
+      // Area eraser: erase only the ink under the eraser, sweeping from the last pointer
+      // position so fast drags leave no gaps.
+      const from = lastErasePoint ?? [point[0], point[1]];
+      const dx = point[0] - from[0];
+      const dy = point[1] - from[1];
+      const distance = Math.hypot(dx, dy * aspect);
+      const steps = Math.min(48, Math.max(1, Math.ceil(distance / Math.max(radius * 0.5, 0.0005))));
+      let strokes = strokesRef.current;
+      let changed = false;
+      for (let i = 1; i <= steps; i++) {
+        const t = steps === 1 ? 1 : i / steps;
+        const result = eraseAreaAt(
+          strokes,
+          from[0] + dx * t,
+          from[1] + dy * t,
+          radius,
+          aspect,
+          viewport.dw,
+        );
+        if (result.changed) {
+          strokes = result.strokes;
+          changed = true;
+        }
+      }
+      lastErasePoint = [point[0], point[1]];
+      if (!changed) return;
+      strokesRef.current = strokes;
       didErase = true;
-      setStrokeCount(result.strokes.length);
+      setStrokeCount(strokes.length);
       schedulePaint();
     };
 
@@ -234,6 +306,7 @@ export function DrawEditor({ initialDrawing, syncVersion, onChange }: DrawEditor
       if (activePointer !== null) return;
       if (event.button !== 0 && event.pointerType === "mouse") return;
       event.preventDefault();
+      positionEraserCursor(event);
       activePointer = event.pointerId;
       try {
         canvas.setPointerCapture(event.pointerId);
@@ -252,6 +325,7 @@ export function DrawEditor({ initialDrawing, syncVersion, onChange }: DrawEditor
         erasing = true;
         eraseBase = strokesRef.current;
         didErase = false;
+        lastErasePoint = null;
         eraseAt(point);
       } else {
         live = {
@@ -267,6 +341,7 @@ export function DrawEditor({ initialDrawing, syncVersion, onChange }: DrawEditor
     };
 
     const onPointerMove = (event: PointerEvent) => {
+      positionEraserCursor(event);
       if (activePointer !== event.pointerId) return;
       event.preventDefault();
       if (erasing) {
@@ -313,6 +388,8 @@ export function DrawEditor({ initialDrawing, syncVersion, onChange }: DrawEditor
         erasing = false;
         eraseBase = [];
         didErase = false;
+        lastErasePoint = null;
+        positionEraserCursor(event);
         return;
       }
       if (live) {
@@ -359,7 +436,13 @@ export function DrawEditor({ initialDrawing, syncVersion, onChange }: DrawEditor
       erasing = false;
       eraseBase = [];
       didErase = false;
+      lastErasePoint = null;
+      positionEraserCursor(null, true);
       paint();
+    };
+
+    const onPointerLeave = () => {
+      if (activePointer === null) positionEraserCursor(null, true);
     };
 
     const onContextMenu = (event: Event) => {
@@ -370,6 +453,7 @@ export function DrawEditor({ initialDrawing, syncVersion, onChange }: DrawEditor
     canvas.addEventListener("pointermove", onPointerMove);
     canvas.addEventListener("pointerup", finish);
     canvas.addEventListener("pointercancel", onPointerCancel);
+    canvas.addEventListener("pointerleave", onPointerLeave);
     canvas.addEventListener("contextmenu", onContextMenu);
 
     const onSelectStart = (event: Event) => event.preventDefault();
@@ -424,6 +508,7 @@ export function DrawEditor({ initialDrawing, syncVersion, onChange }: DrawEditor
       canvas.removeEventListener("pointermove", onPointerMove);
       canvas.removeEventListener("pointerup", finish);
       canvas.removeEventListener("pointercancel", onPointerCancel);
+      canvas.removeEventListener("pointerleave", onPointerLeave);
       canvas.removeEventListener("contextmenu", onContextMenu);
       wrap.removeEventListener("selectstart", onSelectStart);
       controllerRef.current = null;
@@ -508,6 +593,42 @@ export function DrawEditor({ initialDrawing, syncVersion, onChange }: DrawEditor
           <Eraser size={14} />
           <span className="hidden sm:inline">Eraser</span>
         </button>
+        {tool === "eraser" && (
+          <div
+            role="group"
+            aria-label="Eraser mode"
+            className="flex flex-none items-center rounded-lg border border-line bg-surface p-0.5"
+          >
+            <button
+              type="button"
+              onClick={() => setEraserMode("area")}
+              aria-pressed={eraserMode === "area"}
+              title="Area eraser — erase only the ink where the eraser passes"
+              className={cn(
+                "inline-flex h-9 items-center rounded-md px-2.5 text-[11.5px] font-medium transition-colors sm:h-7",
+                eraserMode === "area"
+                  ? "bg-accent text-accent-fg"
+                  : "text-ink-2 hover:bg-surface-2 hover:text-ink",
+              )}
+            >
+              Area
+            </button>
+            <button
+              type="button"
+              onClick={() => setEraserMode("stroke")}
+              aria-pressed={eraserMode === "stroke"}
+              title="Stroke eraser — remove the whole line you touch"
+              className={cn(
+                "inline-flex h-9 items-center rounded-md px-2.5 text-[11.5px] font-medium transition-colors sm:h-7",
+                eraserMode === "stroke"
+                  ? "bg-accent text-accent-fg"
+                  : "text-ink-2 hover:bg-surface-2 hover:text-ink",
+              )}
+            >
+              Whole line
+            </button>
+          </div>
+        )}
 
         <span className="mx-1 h-5 w-px flex-none bg-line" aria-hidden />
 
@@ -635,10 +756,18 @@ export function DrawEditor({ initialDrawing, syncVersion, onChange }: DrawEditor
           ref={canvasRef}
           className={cn(
             "absolute inset-0 block h-full w-full touch-none select-none",
-            tool === "eraser" ? "cursor-cell" : "cursor-crosshair",
+            tool === "eraser" ? "cursor-none" : "cursor-crosshair",
           )}
           aria-label="Drawing canvas"
         />
+        {tool === "eraser" && (
+          <div
+            ref={eraserCursorRef}
+            aria-hidden
+            className="pointer-events-none absolute top-0 left-0 rounded-full border border-ink-2/80 bg-ink/5"
+            style={{ opacity: 0 }}
+          />
+        )}
         {strokeCount === 0 && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
             <p className="max-w-[30ch] text-center text-[13px] text-ink-3/70">

@@ -15,6 +15,7 @@ const RELEASES = [
       "New address: thenotesvault.vercel.app",
       "Accounts moved to Neon Auth (managed Better Auth), with Google sign-in",
       "Hold-to-snap shapes in Draw mode and ink that adapts to light and dark themes",
+      "Eraser modes: erase just the area under the eraser (lines split) or remove a whole line, with a ring showing its size",
       "Clearer note-card actions and faster loading of the editor and drawing tools",
     ],
   },

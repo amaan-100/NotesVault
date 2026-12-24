@@ -311,6 +311,8 @@ export function eraseStrokesAt(
   const radiusSq = radius * radius;
   const kept: DrawingStroke[] = [];
   let changed = false;
+  // Work in "width units": y is multiplied by aspect so the eraser stays circular on screen.
+  const circleY = ny * aspect;
 
   for (const stroke of strokes) {
     let hit = false;
@@ -318,13 +320,13 @@ export function eraseStrokesAt(
     if (pts.length === 1) {
       const p = pts[0]!;
       const dx = p[0] - nx;
-      const dy = (p[1] - ny) * aspect;
+      const dy = p[1] * aspect - circleY;
       hit = dx * dx + dy * dy <= radiusSq;
     } else {
       for (let i = 0; i < pts.length - 1; i++) {
         const a = pts[i]!;
         const b = pts[i + 1]!;
-        const d = segmentDistanceSq(nx, ny, a[0], a[1] * aspect, b[0], b[1] * aspect);
+        const d = segmentDistanceSq(nx, circleY, a[0], a[1] * aspect, b[0], b[1] * aspect);
         if (d <= radiusSq) {
           hit = true;
           break;
@@ -333,6 +335,175 @@ export function eraseStrokesAt(
     }
     if (hit) changed = true;
     else kept.push(stroke);
+  }
+
+  return { strokes: kept, changed };
+}
+
+// ── Area eraser ───────────────────────────────────────────────────────────
+// Like Apple Notes' eraser: only the ink under the eraser disappears. A stroke that is partly
+// erased is split into the pieces that remain, with the cut ends interpolated (and pressure kept
+// for the pen), so the rest of the line stays exactly where it was.
+
+export type EraserMode = "area" | "stroke";
+
+interface SegmentCircleInterval {
+  /** Parameters along the segment (0..1) where it is inside the eraser circle */
+  t0: number;
+  t1: number;
+}
+
+/**
+ * Intersects a segment with a circle. Coordinates must already be scaled so the circle is round
+ * (i.e. y multiplied by the canvas aspect). Returns null when the segment never enters the circle.
+ */
+function segmentCircleInterval(
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  cx: number,
+  cy: number,
+  r: number,
+): SegmentCircleInterval | null {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const fx = ax - cx;
+  const fy = ay - cy;
+  const a = dx * dx + dy * dy;
+  if (a === 0) {
+    return fx * fx + fy * fy <= r * r ? { t0: 0, t1: 1 } : null;
+  }
+  const b = 2 * (fx * dx + fy * dy);
+  const c = fx * fx + fy * fy - r * r;
+  const disc = b * b - 4 * a * c;
+  if (disc <= 0) return null;
+  const root = Math.sqrt(disc);
+  let t0 = (-b - root) / (2 * a);
+  let t1 = (-b + root) / (2 * a);
+  if (t1 <= 0 || t0 >= 1) return null;
+  t0 = Math.max(0, t0);
+  t1 = Math.min(1, t1);
+  return { t0, t1 };
+}
+
+function lerpPoint(a: DrawingPoint, b: DrawingPoint, t: number): DrawingPoint {
+  const x = a[0] + (b[0] - a[0]) * t;
+  const y = a[1] + (b[1] - a[1]) * t;
+  if (a[2] === undefined && b[2] === undefined) return [x, y];
+  const pressureA = a[2] ?? 0.5;
+  const pressureB = b[2] ?? 0.5;
+  return [x, y, pressureA + (pressureB - pressureA) * t];
+}
+
+/** Half the visible stroke width in normalised width units (so thick ink is fully erased). */
+function strokeHalfWidth(stroke: DrawingStroke, viewportWidth: number | undefined): number {
+  if (!viewportWidth || viewportWidth <= 0) return 0;
+  const scale = Math.max(0.16, viewportWidth / 720);
+  return toolWidth(stroke, scale) / viewportWidth / 2;
+}
+
+function appendPoint(fragment: DrawingPoint[], point: DrawingPoint) {
+  const last = fragment[fragment.length - 1];
+  if (last && Math.abs(last[0] - point[0]) < 1e-9 && Math.abs(last[1] - point[1]) < 1e-9) return;
+  fragment.push(point);
+}
+
+/**
+ * Area eraser: removes only the parts of strokes that fall inside the eraser circle (normalised
+ * `nx`, `ny`, `radius` in width units; `aspect` = viewport height / width). Touched strokes are
+ * split into the fragments that remain. When `viewportWidth` is given, each stroke's own ink width
+ * is added to the eraser radius so thick marker strokes are erased where they are visible.
+ */
+export function eraseAreaAt(
+  strokes: readonly DrawingStroke[],
+  nx: number,
+  ny: number,
+  radius: number,
+  aspect: number,
+  viewportWidth?: number,
+): { strokes: DrawingStroke[]; changed: boolean } {
+  const kept: DrawingStroke[] = [];
+  let changed = false;
+  const circleCy = ny * aspect;
+
+  for (const stroke of strokes) {
+    const r = radius + strokeHalfWidth(stroke, viewportWidth);
+    const rSq = r * r;
+    const pts = stroke.points;
+
+    if (pts.length === 1) {
+      const p = pts[0]!;
+      const dx = p[0] - nx;
+      const dy = (p[1] - ny) * aspect;
+      if (dx * dx + dy * dy <= rSq) {
+        changed = true;
+        continue;
+      }
+      kept.push(stroke);
+      continue;
+    }
+
+    let touched = false;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i]!;
+      const b = pts[i + 1]!;
+      if (segmentCircleInterval(a[0], a[1] * aspect, b[0], b[1] * aspect, nx, circleCy, r)) {
+        touched = true;
+        break;
+      }
+    }
+    if (!touched) {
+      kept.push(stroke);
+      continue;
+    }
+
+    changed = true;
+    const fragments: DrawingPoint[][] = [];
+    const first = pts[0]!;
+    let current: DrawingPoint[] = [];
+    const firstDx = first[0] - nx;
+    const firstDy = (first[1] - ny) * aspect;
+    if (firstDx * firstDx + firstDy * firstDy > rSq) current.push(first);
+
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1]!;
+      const b = pts[i]!;
+      const interval = segmentCircleInterval(
+        a[0],
+        a[1] * aspect,
+        b[0],
+        b[1] * aspect,
+        nx,
+        circleCy,
+        r,
+      );
+      if (!interval) {
+        appendPoint(current, a);
+        appendPoint(current, b);
+        continue;
+      }
+      const { t0, t1 } = interval;
+      if (t0 > 0) {
+        appendPoint(current, a);
+        appendPoint(current, lerpPoint(a, b, t0));
+        if (current.length > 0) fragments.push(current);
+        current = [];
+      } else if (current.length > 0) {
+        fragments.push(current);
+        current = [];
+      }
+      if (t1 < 1) {
+        current = [lerpPoint(a, b, t1), b];
+      } else {
+        current = [];
+      }
+    }
+    if (current.length > 0) fragments.push(current);
+
+    for (const points of fragments) {
+      kept.push({ tool: stroke.tool, color: stroke.color, size: stroke.size, points });
+    }
   }
 
   return { strokes: kept, changed };
