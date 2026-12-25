@@ -2,7 +2,18 @@
 
 import type { Drawing, DrawingPoint, DrawingStroke, DrawingTool } from "@notesvault/shared";
 import { DRAW_COLORS } from "@notesvault/shared";
-import { Eraser, Highlighter, Pencil, PenLine, Redo2, Shapes, Trash2, Undo2 } from "lucide-react";
+import {
+  Download,
+  Eraser,
+  Highlighter,
+  LoaderCircle,
+  Pencil,
+  PenLine,
+  Redo2,
+  Shapes,
+  Trash2,
+  Undo2,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
   adaptInkColor,
@@ -26,6 +37,8 @@ interface DrawEditorProps {
   initialDrawing: Drawing | null;
   syncVersion: number;
   onChange: (drawing: Drawing | null) => void;
+  onDownloadDrawing: () => void;
+  downloadingDrawing?: boolean;
 }
 
 type ActiveTool = DrawingTool | "eraser";
@@ -48,7 +61,13 @@ function toDrawingStrokes(strokes: readonly StrokeLike[]): DrawingStroke[] {
   }));
 }
 
-export function DrawEditor({ initialDrawing, syncVersion, onChange }: DrawEditorProps) {
+export function DrawEditor({
+  initialDrawing,
+  syncVersion,
+  onChange,
+  onDownloadDrawing,
+  downloadingDrawing = false,
+}: DrawEditorProps) {
   const { resolvedTheme } = useTheme();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
@@ -716,6 +735,20 @@ export function DrawEditor({ initialDrawing, syncVersion, onChange }: DrawEditor
         </button>
 
         <span className="ml-auto flex items-center gap-0.5">
+          <button
+            type="button"
+            title="Download drawing as PNG"
+            aria-label="Download drawing as PNG"
+            disabled={strokeCount === 0 || downloadingDrawing}
+            onClick={onDownloadDrawing}
+            className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-ink-2 transition-colors hover:bg-surface hover:text-ink disabled:opacity-30 sm:h-8 sm:w-8"
+          >
+            {downloadingDrawing ? (
+              <LoaderCircle size={14} className="nv-spin" />
+            ) : (
+              <Download size={14} />
+            )}
+          </button>
           <button
             type="button"
             title="Undo"

@@ -237,7 +237,7 @@ export default function LandingPage() {
             <SectionCopy
               id="markdown"
               title={<>Import and export Markdown</>}
-              body="Import existing .md files and keep headings and checklists intact. Export a note as Markdown or download your whole notebook as a zip, then pick a light, dark or system theme."
+              body="Import existing .md files and keep headings and checklists intact. Export a note as Markdown or download your whole notebook — notes and drawings — as a zip, then pick a light, dark or system theme."
               items={[
                 "Markdown import with checklists",
                 "Single-note or full-notebook export",

@@ -32,6 +32,8 @@ const envSchema = z.object({
   DATABASE_URL_UNPOOLED: z.string().min(1).optional(),
   NEON_AUTH_BASE_URL: z.string().url("NEON_AUTH_BASE_URL must be a valid URL"),
   WEB_ORIGIN: z.string().url().default("http://localhost:3000"),
+  // Shared with the Vercel cron route (and Vercel's CRON_SECRET) to run due account purges.
+  CRON_SECRET: z.string().min(16).optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);

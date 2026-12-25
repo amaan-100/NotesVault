@@ -39,7 +39,9 @@
 - **Two erasers, like a good notes app** — _Area_ erases only the ink under the eraser, splitting strokes into the pieces that remain (pen pressure preserved). _Whole line_ removes the whole line you touch. A ring shows the eraser size.
 - **Find anything** — Postgres full-text search over titles, bodies and tags with a substring fallback, tag filters with live counts, and sort by newest, last edited or title.
 - **Never lose a thought** — debounced autosave with a visible status, optimistic concurrency (conflicts show a pick-a-version banner), a local draft backup for crashes/offline use, and keepalive flushes on tab hide.
-- **Keep it tidy** — pin notes, 30-day Trash with restore, Markdown import, single-note `.md` export and a zip export of the whole notebook.
+- **Keep it tidy** — pin notes, 30-day Trash with restore, Markdown import, single-note `.md` export and a zip export of the whole notebook, drawings included as PNG + JSON.
+- **Drawings leave too** — download any drawing as a PNG straight from Draw mode; the whole-notebook zip adds every drawing under `drawings/` as PNG and vector JSON.
+- **Leave cleanly** — delete your account and all data from the sidebar. NotesVault prompts you to download everything first, then schedules deletion with a 7-day grace period you can cancel any time before it ends.
 - **Fast in and out** — command palette (`⌘/Ctrl K`), `N` for a new note, `/` for search, `⌘/Ctrl S` to save, `?` for shortcuts.
 - **Real accounts** — email & password plus Google sign-in through **Neon Auth** (managed Better Auth). Session cookies stay first-party behind the Vercel origin.
 - **Made for phones too** — light, dark or system theme with no flash, and a responsive layout with a sidebar drawer and single-pane navigation.
@@ -83,7 +85,7 @@ Everything a browser sees comes from one origin, `thenotesvault.vercel.app`:
 
 1. **Browser → Vercel.** Next.js App Router serves the marketing pages, auth pages and the workspace. Session cookies are set on the Vercel origin, so they stay first-party (no CORS, works in Safari and Chrome).
 2. **Vercel → Neon Auth.** `/api/auth/*` is a Next.js route handler using [`@neon/auth`](https://www.npmjs.com/package/@neon/auth) (`createNeonAuth`), which proxies auth requests to the branch's Auth URL and caches session data in a signed cookie. `/api/config` simply reports which social buttons are enabled via `AUTH_PROVIDERS`.
-3. **Vercel → Render.** `/api/notes`, `/api/tags` and `/api/health` are rewritten to the Hono API on Render. The browser never talks to Render directly.
+3. **Vercel → Render.** `/api/notes`, `/api/tags`, `/api/account` and `/api/health` are rewritten to the Hono API on Render. The browser never talks to Render directly.
 4. **Render → Neon Auth → Neon.** Hono verifies the forwarded session cookie with Neon Auth's `GET /get-session`, then reads and writes notes through Drizzle ORM over Neon's pooled connection. A `notes.user_id` column stores the Neon Auth user id.
 5. **Neon Auth lives in the same database.** Users, sessions and OAuth accounts sit in the `neon_auth` schema on the same Neon branch, so auth data branches with the database and the API needs no auth tables of its own.
 6. **Notes stay in `public.notes`.** Full-text search is powered by a `tsvector` column maintained by a trigger and a GIN index; drawings are stored as compact JSON vector strokes.
@@ -110,8 +112,8 @@ Everything a browser sees comes from one origin, `thenotesvault.vercel.app`:
 │  │  ├─ src/
 │  │  │  ├─ db/               Drizzle client and schema
 │  │  │  ├─ lib/              sanitising, Markdown, serialising, HTTP errors
-│  │  │  ├─ middleware/       cookie → Neon Auth session check
-│  │  │  └─ routes/           notes, tags
+│  │  │  ├─ middleware/       cookie → Neon Auth session check (+ due deletion purge)
+│  │  │  └─ routes/           notes, tags, account deletion, maintenance purge
 │  │  └─ tests/               unit + integration tests
 │  └─ web/                    Next.js app
 │     └─ src/
@@ -156,17 +158,18 @@ Open <http://localhost:3000>.
 
 ### Environment variables
 
-| Variable                  | Where      | Notes                                                                                                                |
-| ------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`            | API        | Neon **pooled** connection string used at runtime                                                                    |
-| `DATABASE_URL_UNPOOLED`   | migrations | Neon **direct** connection string used by Drizzle Kit                                                                |
-| `NEON_AUTH_BASE_URL`      | API + Web  | Branch Auth URL (includes the `/notesvault/auth` path). The API calls `{url}/get-session`; the web app proxies auth  |
-| `NEON_AUTH_COOKIE_SECRET` | Web        | 32+ characters (`openssl rand -base64 32`) used to sign the web app's cached session cookie                          |
-| `WEB_ORIGIN`              | API        | Public origin of the web app; used for CORS                                                                          |
-| `API_ORIGIN`              | Web        | Server-side target of the `/api/notes`, `/api/tags` and `/api/health` rewrites (defaults to `http://localhost:8787`) |
-| `NEXT_PUBLIC_SITE_URL`    | Web        | Canonical site URL for metadata / Open Graph                                                                         |
-| `AUTH_PROVIDERS`          | Web        | Comma-separated providers enabled on the Neon Auth branch, e.g. `google`. Controls which sign-in buttons render      |
-| `PORT`                    | API        | Defaults to `8787`; Render sets `PORT` automatically                                                                 |
+| Variable                  | Where      | Notes                                                                                                                                                |
+| ------------------------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`            | API        | Neon **pooled** connection string used at runtime                                                                                                    |
+| `DATABASE_URL_UNPOOLED`   | migrations | Neon **direct** connection string used by Drizzle Kit                                                                                                |
+| `NEON_AUTH_BASE_URL`      | API + Web  | Branch Auth URL (includes the `/notesvault/auth` path). The API calls `{url}/get-session`; the web app proxies auth                                  |
+| `NEON_AUTH_COOKIE_SECRET` | Web        | 32+ characters (`openssl rand -base64 32`) used to sign the web app's cached session cookie                                                          |
+| `WEB_ORIGIN`              | API        | Public origin of the web app; used for CORS                                                                                                          |
+| `API_ORIGIN`              | Web        | Server-side target of the API rewrites (`/api/notes`, `/api/tags`, `/api/account`, `/api/health`). Defaults to `http://localhost:8787`               |
+| `NEXT_PUBLIC_SITE_URL`    | Web        | Canonical site URL for metadata / Open Graph                                                                                                         |
+| `AUTH_PROVIDERS`          | Web        | Comma-separated providers enabled on the Neon Auth branch, e.g. `google`. Controls which sign-in buttons render                                      |
+| `CRON_SECRET`             | API + Web  | 32+ characters; shared between Vercel Cron (`/api/cron/purge`) and Render (`POST /api/maintenance/purge`, `x-cron-secret`) to run due account purges |
+| `PORT`                    | API        | Defaults to `8787`; Render sets `PORT` automatically                                                                                                 |
 
 ### OAuth with Neon Auth
 
@@ -198,7 +201,7 @@ For GitHub sign-in later: create an OAuth App with callback `{NEON_AUTH_BASE_URL
 ## Testing & CI
 
 - **Unit tests** cover the drawing eraser geometry (area clipping, whole-line hits, aspect scaling, pressure), shape recognition, HTML sanitising, Markdown round-trips and shared schemas.
-- **Integration tests** sign up a throwaway Neon Auth user, forward its session cookie to the Hono app, then exercise notes, search, tags, autosave conflicts, drawings, import/export, Trash and sign-out against the real database.
+- **Integration tests** sign up a throwaway Neon Auth user, forward its session cookie to the Hono app, then exercise notes, search, tags, autosave conflicts, drawings, import/export, Trash, sign-out, scheduled/cancelled account deletion and the grace-period purge against the real database.
 - **E2E** registers in a real browser, writes a note, draws, reloads and checks persistence, search and Trash.
 - **GitHub Actions** runs `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build` on every push and pull request. Builds need no runtime secrets: the Neon Auth server instance is created lazily on the first auth request.
 
@@ -225,7 +228,7 @@ The stack is designed around free tiers: **Vercel** (web) + **Render** (API) + *
 
 - **Build:** `npm i -g pnpm@12.30.1 && pnpm install --frozen-lockfile && pnpm --filter @notesvault/api build`
 - **Start:** `node apps/api/dist/index.js`
-- **Env:** `DATABASE_URL` (pooled), `NEON_AUTH_BASE_URL`, `WEB_ORIGIN` (your Vercel production origin).
+- **Env:** `DATABASE_URL` (pooled), `NEON_AUTH_BASE_URL`, `WEB_ORIGIN` (your Vercel production origin), `CRON_SECRET` (same value as Vercel).
 - Render Free spins down after 15 minutes without traffic; the first request can take ~15–60 s to wake. The web app shows a _"Waking up the server"_ state with a retry instead of a dead screen.
 - Auth emails are sent by Neon Auth, not Render, so Render's SMTP restrictions do not apply.
 
@@ -238,7 +241,9 @@ The stack is designed around free tiers: **Vercel** (web) + **Render** (API) + *
   - `NEON_AUTH_COOKIE_SECRET` = 32+ random characters
   - `NEXT_PUBLIC_SITE_URL` = `https://thenotesvault.vercel.app`
   - `AUTH_PROVIDERS` = `google` (must match the providers enabled in Neon Auth)
-- Deploy. The browser only talks to the Vercel origin; `/api/notes`, `/api/tags` and `/api/health` are rewritten to Render, and `/api/auth/*` is handled by the Next.js Neon Auth route handler.
+  - `CRON_SECRET` = 32+ random characters (same value as Render)
+- Deploy. The browser only talks to the Vercel origin; `/api/notes`, `/api/tags`, `/api/account` and `/api/health` are rewritten to Render, and `/api/auth/*`, `/api/config` and `/api/cron/purge` are handled by Next.js route handlers.
+- `apps/web/vercel.json` schedules a daily Vercel Cron at 04:00 UTC to `/api/cron/purge`, which asks Render to purge any accounts whose 7-day deletion grace period has ended. Vercel sends `Authorization: Bearer CRON_SECRET` automatically when `CRON_SECRET` is set. Expired deletions are also swept opportunistically on API requests, so a missed cron run only delays the purge.
 
 ## Data model & limits
 
@@ -249,6 +254,7 @@ The stack is designed around free tiers: **Vercel** (web) + **Render** (API) + *
   - `drawing` jsonb (`{ version: 1, aspect?, strokes: [{ tool, color, size, points: [[x, y, pressure?]] }] }`, points normalised 0..1)
   - `tags` text[] with a GIN index; `pinned`; `trashed_at`; `version` (optimistic concurrency); timestamps
   - `search_vector` tsvector maintained by a `BEFORE INSERT OR UPDATE` trigger and indexed with GIN
+- `public.account_deletions` — `user_id`, `requested_at`, `execute_after`. A row means deletion is scheduled; cancelling removes it. When `execute_after` passes, the account's notes, drawings, Neon Auth user/sessions/accounts and pending verifications are purged permanently.
 - Trashed notes older than 30 days are purged opportunistically when their owner lists notes.
 - Limits enforced by the API: title 200 chars, content HTML 400 KB, drawings ≤ 1,500 strokes / 4,000 points per stroke / ~600 KB, 20 tags × 30 chars, request body 3 MB, Markdown import batches of 5 files (300 KB each).
 - Error shape: `{ "error": { "code", "message", "details"? } }`; DTOs and validation schemas live in `@notesvault/shared`.
@@ -256,10 +262,10 @@ The stack is designed around free tiers: **Vercel** (web) + **Render** (API) + *
 ## Known limitations
 
 - Password reset and email verification are supported by Neon Auth, but NotesVault does not expose those screens yet. Neon's shared SMTP sender is used until a custom SMTP provider is configured.
-- Account deletion is manual (export notes, then contact the maintainer); self-serve deletion is planned.
 - `GET /api/notes` caps at 500 notes; there is no cursor pagination yet.
 - Search uses Postgres `english` full-text search plus a substring fallback; other languages are not stemmed.
-- Markdown export omits drawings; the zip export includes Markdown only.
+- Single-note Markdown export is text only; drawings download separately (PNG from Draw mode, or PNG + JSON in the whole-notebook zip). Importing a zip or restoring drawings from JSON is not implemented yet.
+- Account deletion runs after a 7-day grace period; the daily cron purges expired accounts, with opportunistic sweeps on API requests.
 - The whole-line eraser removes individual edges of a snapped shape (shapes are not grouped objects yet).
 - No realtime collaboration — concurrent edits are surfaced as conflicts rather than merged.
 - The free Render tier sleeps after 15 minutes of inactivity, so the first request of a session can be slow.

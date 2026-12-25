@@ -28,7 +28,9 @@ import { DrawingPreview } from "@/components/ui/drawing-preview";
 import { TagPill } from "@/components/ui/tag-pill";
 import { useToast } from "@/components/ui/toast";
 import { ApiError } from "@/lib/api";
-import { fetchNote, patchNote } from "@/lib/notes-api";
+import { drawingToPngBlob } from "@/lib/drawing-export";
+import { DRAFT_PREFIX } from "@/lib/local-drafts";
+import { downloadFile, fetchNote, patchNote, safeFilename } from "@/lib/notes-api";
 import { syncNoteIntoCaches } from "@/lib/notes-cache";
 import { useTheme } from "@/lib/theme";
 import { cn, formatDateTime, formatRelativeTime } from "@/lib/utils";
@@ -81,8 +83,6 @@ interface RecoveryDraft {
   draft: Draft;
   savedAt: number;
 }
-
-const DRAFT_PREFIX = "nv-draft:";
 
 function backupKey(noteId: string) {
   return `${DRAFT_PREFIX}${noteId}`;
@@ -184,6 +184,7 @@ export function NoteEditor({
   const [conflictNote, setConflictNote] = useState<Note | null>(null);
   const [recovery, setRecovery] = useState<RecoveryDraft | null>(null);
   const [syncVersion, setSyncVersion] = useState(0);
+  const [downloadingDrawing, setDownloadingDrawing] = useState(false);
 
   const draftRef = useRef<Draft>({ title: "", tagsInput: "", contentHtml: "", drawing: null });
   const dirtyRef = useRef<Set<DraftField>>(new Set());
@@ -466,6 +467,25 @@ export function NoteEditor({
   function normalizeTagsOnBlur() {
     const formatted = parseTagInput(tagsInput).join(", ");
     if (formatted !== tagsInput) updateTagsInput(formatted);
+  }
+
+  async function handleDownloadDrawing() {
+    const current = draftRef.current.drawing ?? drawing;
+    if (!current || current.strokes.length === 0 || downloadingDrawing) return;
+    setDownloadingDrawing(true);
+    try {
+      const blob = await drawingToPngBlob(current);
+      const base = safeFilename(
+        (draftRef.current.title || note?.title || "").trim() || "drawing",
+        "drawing",
+      );
+      downloadFile(`${base}-drawing.png`, blob, "image/png");
+      toast("Drawing downloaded");
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Couldn't download the drawing.", "err");
+    } finally {
+      setDownloadingDrawing(false);
+    }
   }
 
   // Flush pending edits when the tab hides, reloads, or the note closes
@@ -953,6 +973,8 @@ export function NoteEditor({
                 initialDrawing={drawing}
                 syncVersion={syncVersion}
                 onChange={updateDrawing}
+                onDownloadDrawing={() => void handleDownloadDrawing()}
+                downloadingDrawing={downloadingDrawing}
               />
             )}
           </div>

@@ -49,3 +49,16 @@ export const notes = pgTable(
 
 export type NoteRow = typeof notes.$inferSelect;
 export type NewNoteRow = typeof notes.$inferInsert;
+
+// ── Account deletion requests ─────────────────────────────────────────────
+// A user can ask for their account and data to be deleted. During the grace
+// period they can cancel; afterwards the notes, drawings and Neon Auth user
+// are purged permanently.
+
+export const accountDeletions = pgTable("account_deletions", {
+  userId: text("user_id").primaryKey(),
+  requestedAt: timestamp("requested_at", { withTimezone: true }).notNull().defaultNow(),
+  executeAfter: timestamp("execute_after", { withTimezone: true }).notNull(),
+});
+
+export type AccountDeletionRow = typeof accountDeletions.$inferSelect;

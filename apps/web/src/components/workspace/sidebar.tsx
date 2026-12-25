@@ -33,6 +33,7 @@ interface SidebarProps {
   creating: boolean;
   onOpenShortcuts: () => void;
   onLogout: () => void;
+  onDeleteAccount: () => void;
 }
 
 const VIEWS: Array<{ id: NoteView; label: string; icon: React.ReactNode }> = [
@@ -60,6 +61,7 @@ export function Sidebar({
   creating,
   onOpenShortcuts,
   onLogout,
+  onDeleteAccount,
 }: SidebarProps) {
   const { theme, setTheme } = useTheme();
   const mod = useModKey();
@@ -185,6 +187,15 @@ export function Sidebar({
           <Keyboard size={14} />
           <span className="flex-1 text-left">Keyboard shortcuts</span>
           <Kbd>?</Kbd>
+        </button>
+
+        <button
+          type="button"
+          onClick={onDeleteAccount}
+          className="flex h-8 w-full items-center gap-2 rounded-lg px-2.5 text-[12.5px] text-ink-3 transition-colors hover:bg-danger-soft hover:text-danger"
+        >
+          <Trash2 size={14} />
+          <span className="flex-1 text-left">Delete account…</span>
         </button>
 
         <div className="mt-2 flex items-center gap-2.5 rounded-xl border border-line bg-surface px-2.5 py-2">

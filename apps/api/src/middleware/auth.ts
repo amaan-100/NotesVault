@@ -1,5 +1,6 @@
 import { createMiddleware } from "hono/factory";
 import { env } from "../env";
+import { purgeIfDueForUser } from "../lib/account-purge";
 import { errorBody } from "../lib/http";
 
 export interface SessionUser {
@@ -78,6 +79,17 @@ export const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
   }
   if (!result.user) {
     return c.json(errorBody("UNAUTHORIZED", "Sign in to continue"), 401);
+  }
+
+  try {
+    if (await purgeIfDueForUser(result.user.id)) {
+      return c.json(
+        errorBody("ACCOUNT_DELETED", "Your account and data were permanently deleted."),
+        401,
+      );
+    }
+  } catch (error) {
+    console.error("[api] account deletion check failed", error);
   }
 
   c.set("user", result.user);

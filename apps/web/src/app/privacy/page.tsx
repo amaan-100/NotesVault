@@ -30,15 +30,16 @@ export default function PrivacyPage() {
             <h2 className="text-[12px] font-medium tracking-[0.1em] text-ink-3 uppercase">
               Remove your data
             </h2>
-            <p className="mt-4 text-[13.5px] leading-relaxed text-ink-2">
-              Delete individual notes from Trash, or ask for the whole account to be removed. Every
-              note can be exported as Markdown first.
+            <p className="mt-4 text-[13px] leading-relaxed text-ink-2">
+              Delete notes individually from Trash, or delete your whole account and data from the
+              sidebar. Download a zip of every note and drawing first; deletion runs after a 7-day
+              grace period and can be cancelled until then.
             </p>
             <Link
-              href="mailto:hello@notesvault.example?subject=Delete%20my%20NotesVault%20account"
+              href="#removing-your-data"
               className="mt-5 inline-flex h-9 items-center rounded-lg border border-line-2 px-3.5 text-[13px] font-medium text-ink transition-colors hover:border-ink-3"
             >
-              Email the maintainer
+              How deletion works
             </Link>
           </div>
         </>
@@ -62,34 +63,42 @@ export default function PrivacyPage() {
 
       <h2>Cookies and sessions</h2>
       <p>
-        NotesVault sets one httpOnly session cookie when you sign in, so the API can recognise your
-        browser. It lasts up to 30 days and is removed when you log out. There are no advertising,
-        analytics or preference cookies. Your theme choice is kept in your browser&apos;s local
-        storage, not on the server.
+        When you sign in, Neon Auth sets httpOnly session cookies (a session token and a signed
+        cache of the current session) so the app can recognise your browser. They are removed when
+        you log out. There are no advertising, analytics or preference cookies. Your theme choice is
+        kept in your browser&apos;s local storage, not on the server.
       </p>
 
       <h2>Who processes it</h2>
       <p>
-        The app is hosted by Vercel (web frontend), Render (API) and Neon (Postgres database).
-        Authentication with GitHub or Google is handled by those providers under their own privacy
-        policies. There are no other third-party scripts, trackers or data brokers involved.
+        The app is hosted by Vercel (web frontend), Render (API) and Neon (Postgres database and
+        Neon Auth for sign-in). Authentication with GitHub or Google is handled by those providers
+        under their own privacy policies. There are no other third-party scripts, trackers or data
+        brokers involved.
       </p>
 
       <h2>Drafts in your browser</h2>
       <p>
         While you edit, NotesVault may keep a temporary draft in your browser&apos;s local storage
         so a dropped connection does not lose your work. That draft is removed after a successful
-        save. You can clear it at any time by clearing site data for this site.
+        save. You can clear it at any time by clearing site data for this site. Local drafts are
+        also cleared when you confirm account deletion and when a scheduled deletion is completed.
       </p>
 
-      <h2>Removing your data</h2>
+      <h2 id="removing-your-data">Removing your data</h2>
       <p>
         Delete notes individually, or empty Trash to remove them immediately instead of waiting 30
-        days. To remove your account and every note with it,{" "}
-        <Link href="mailto:hello@notesvault.example?subject=Delete%20my%20NotesVault%20account">
-          email the maintainer
-        </Link>
-        . Export anything you want to keep first.
+        days. To remove your account and every note, drawing and tag with it, open{" "}
+        <strong className="font-medium text-ink">Delete account…</strong> at the bottom of the
+        sidebar. You can download a zip of all your notes and drawings first, then type DELETE to
+        confirm.
+      </p>
+      <p>
+        Deletion is scheduled with a 7-day grace period: your account keeps working until then and
+        you can cancel at any time by returning to the same dialog or signing in. On the scheduled
+        date your notes, drawings, account and sessions are permanently removed from the database
+        and Neon Auth, and local drafts in your browser are cleared. After that point it cannot be
+        undone.
       </p>
 
       <h2>Children</h2>

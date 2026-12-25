@@ -8,6 +8,17 @@ export const metadata: Metadata = {
 
 const RELEASES = [
   {
+    version: "1.2",
+    date: "December 2026",
+    title: "Delete with a safety net",
+    changes: [
+      "Delete your account and every note, drawing and tag from the sidebar — scheduled with a 7-day grace period you can cancel any time before it ends",
+      "Download all notes and drawings as a zip before you go (Markdown notes, PNG and JSON drawings), with a prompt if you haven't downloaded a copy yet",
+      "Download any drawing as a PNG straight from Draw mode",
+      "Drawings are now included in the whole-notebook zip export",
+    ],
+  },
+  {
     version: "1.1",
     date: "December 2026",
     title: "New address and managed sign-in",

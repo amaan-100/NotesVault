@@ -151,10 +151,25 @@ export function LoginForm() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [submitting, setSubmitting] = useState(false);
   useRedirectIfSignedIn();
   const emailId = useId();
   const passwordId = useId();
+
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("deleted") === "1") {
+        setNotice("Your account and all of your data have been permanently deleted.");
+        params.delete("deleted");
+        const qs = params.toString();
+        window.history.replaceState(null, "", `${window.location.pathname}${qs ? `?${qs}` : ""}`);
+      }
+    } catch {
+      // ignore URL parsing issues
+    }
+  }, []);
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -187,6 +202,14 @@ export function LoginForm() {
 
   return (
     <div className="nv-enter">
+      {notice && (
+        <div
+          role="status"
+          className="mb-5 rounded-lg border border-line bg-surface-2/60 px-3.5 py-3 text-[13px] leading-relaxed text-ink-2"
+        >
+          {notice}
+        </div>
+      )}
       <h1 className="font-display text-[clamp(34px,4vw,44px)] leading-[1.02] font-medium tracking-[-0.03em] text-ink">
         Welcome back
       </h1>

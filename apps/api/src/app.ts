@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -6,13 +7,25 @@ import { HTTPException } from "hono/http-exception";
 import { secureHeaders } from "hono/secure-headers";
 import { db } from "./db/client";
 import { env } from "./env";
+import { purgeDueAccountDeletions } from "./lib/account-purge";
 import { AppError, errorBody } from "./lib/http";
+import { accountRoutes } from "./routes/account";
 import { notesRoutes } from "./routes/notes";
 import { tagsRoutes } from "./routes/tags";
 
 export const app = new Hono();
 
 app.use("*", secureHeaders());
+app.use("/api/*", async (_c, next) => {
+  // Opportunistic cleanup: run any account deletions whose grace period has ended.
+  // Throttled in memory; the daily Vercel cron calls the maintenance route to force it.
+  try {
+    await purgeDueAccountDeletions();
+  } catch (error) {
+    console.error("[api] deletion sweep failed", error);
+  }
+  await next();
+});
 app.use(
   "/api/*",
   cors({
@@ -48,6 +61,26 @@ app.get("/api/health", async (c) => {
   }
 });
 
+// Called by the Vercel cron route (and usable by any scheduler) to force due account purges.
+app.post("/api/maintenance/purge", async (c) => {
+  const expected = env.CRON_SECRET;
+  const provided = c.req.header("x-cron-secret") ?? "";
+  let matches = false;
+  if (expected) {
+    const providedBuf = Buffer.from(provided);
+    const expectedBuf = Buffer.from(expected);
+    matches =
+      providedBuf.length === expectedBuf.length && timingSafeEqual(providedBuf, expectedBuf);
+  }
+  if (!matches) {
+    return c.json(errorBody("NOT_FOUND", "Route not found"), 404);
+  }
+
+  const purged = await purgeDueAccountDeletions({ force: true });
+  return c.json({ ok: true, purged });
+});
+
+app.route("/api/account", accountRoutes);
 app.route("/api/notes", notesRoutes);
 app.route("/api/tags", tagsRoutes);
 

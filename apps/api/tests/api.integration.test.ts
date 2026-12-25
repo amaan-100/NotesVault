@@ -245,6 +245,37 @@ describe.skipIf(!hasDb)("notes API (integration, real database + Neon Auth)", ()
     expect(gone.status).toBe(404);
   });
 
+  it("schedules, shows and cancels account deletion", async () => {
+    const schedule = await request("/api/account/deletion", {
+      method: "POST",
+      body: JSON.stringify({ confirm: "DELETE" }),
+    });
+    expect(schedule.status).toBe(200);
+    const scheduled = await schedule.json();
+    expect(new Date(scheduled.deletion.executeAfter).getTime()).toBeGreaterThan(
+      Date.now() + 6 * 24 * 60 * 60 * 1000,
+    );
+
+    const status = await (await request("/api/account/deletion")).json();
+    expect(status.deletion.executeAfter).toBe(scheduled.deletion.executeAfter);
+
+    // The account keeps working during the grace period
+    expect((await request("/api/notes")).status).toBe(200);
+
+    const cancelled = await request("/api/account/deletion", { method: "DELETE" });
+    expect(cancelled.status).toBe(200);
+    expect((await cancelled.json()).cancelled).toBe(true);
+    expect((await (await request("/api/account/deletion")).json()).deletion).toBeNull();
+  });
+
+  it("rejects scheduling deletion without the confirmation phrase", async () => {
+    const res = await request("/api/account/deletion", {
+      method: "POST",
+      body: JSON.stringify({ confirm: "yes" }),
+    });
+    expect(res.status).toBe(400);
+  });
+
   it("logs out", async () => {
     const res = await authRequest("/sign-out", { method: "POST" });
     expect(res.status).toBe(200);
@@ -252,5 +283,54 @@ describe.skipIf(!hasDb)("notes API (integration, real database + Neon Auth)", ()
 
     const afterLogout = await request("/api/notes");
     expect(afterLogout.status).toBe(401);
+  });
+
+  it("purges notes, drawings and the auth user after the grace period", async () => {
+    const signIn = await authRequest("/sign-in/email", {
+      method: "POST",
+      body: JSON.stringify({ email, password }),
+    });
+    expect(signIn.status).toBe(200);
+    captureCookies(signIn);
+    expect(cookie).toContain("session_token");
+
+    const created = await request("/api/notes", {
+      method: "POST",
+      body: JSON.stringify({
+        title: "To be purged",
+        drawing: {
+          version: 1,
+          strokes: [{ tool: "pen", color: "#1F4B99", size: 4, points: [[0.2, 0.2, 0.5]] }],
+        },
+      }),
+    });
+    expect(created.status).toBe(201);
+
+    const schedule = await request("/api/account/deletion", {
+      method: "POST",
+      body: JSON.stringify({ confirm: "DELETE" }),
+    });
+    expect(schedule.status).toBe(200);
+
+    // Move the deadline into the past to simulate the grace period ending
+    await db.execute(
+      sql`update account_deletions set execute_after = now() - interval '1 minute' where user_id = ${authUserId}`,
+    );
+
+    const afterGrace = await request("/api/notes");
+    expect(afterGrace.status).toBe(401);
+    expect((await afterGrace.json()).error.code).toBe("ACCOUNT_DELETED");
+
+    const remainingNotes = await db
+      .select({ id: notes.id })
+      .from(notes)
+      .where(eq(notes.userId, authUserId));
+    expect(remainingNotes).toHaveLength(0);
+
+    const remainingUsers = await db.execute(
+      sql`select id from neon_auth."user" where id::text = ${authUserId}`,
+    );
+    expect(remainingUsers.rows).toHaveLength(0);
+    authUserId = "";
   });
 });

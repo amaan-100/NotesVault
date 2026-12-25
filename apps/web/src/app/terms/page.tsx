@@ -52,7 +52,8 @@ export default function TermsPage() {
       <p>
         You keep ownership of everything you write, draw or import. You give NotesVault permission
         to store and display that content in order to run the service for you. You can export your
-        notes as Markdown at any time, subject to the limits of the export tools.
+        notes as Markdown and your drawings as PNG and JSON files at any time, subject to the limits
+        of the export tools.
       </p>
 
       <h2>Acceptable use</h2>
@@ -77,9 +78,11 @@ export default function TermsPage() {
 
       <h2>Ending the agreement</h2>
       <p>
-        You can stop using NotesVault at any time and ask for your account to be removed. We may end
-        access if these terms are broken or if the service is discontinued, with reasonable notice
-        where possible.
+        You can stop using NotesVault at any time. To remove your account and data, open{" "}
+        <strong className="font-medium text-ink">Delete account…</strong> in the sidebar: you can
+        download a copy first, and deletion is scheduled with a 7-day grace period that you can
+        cancel until it ends. We may end access if these terms are broken or if the service is
+        discontinued, with reasonable notice where possible.
       </p>
 
       <h2>Liability</h2>

@@ -13,12 +13,24 @@ export const LIMITS = {
   importFilesMax: 10,
   importFileBytesMax: 300_000,
   trashRetentionDays: 30,
+  accountDeletionGraceDays: 7,
   passwordMin: 8,
   passwordMax: 128,
   nameMax: 80,
 } as const;
 
 export const TRASH_RETENTION_LABEL = `${LIMITS.trashRetentionDays} days`;
+export const ACCOUNT_DELETION_GRACE_LABEL = `${LIMITS.accountDeletionGraceDays} days`;
+
+/** Account deletion is scheduled, then processed after the grace period. */
+export const accountDeletionRequestSchema = z.object({
+  confirm: z.literal("DELETE"),
+});
+
+export interface AccountDeletionDTO {
+  requestedAt: string;
+  executeAfter: string;
+}
 
 // ── Auth ──────────────────────────────────────────────────────────────────
 

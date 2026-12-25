@@ -10,7 +10,14 @@ const nextConfig: NextConfig = {
     // route handlers in this app. External rewrites are checked before dynamic
     // routes, so list the API paths that go to the Hono service explicitly
     // instead of proxying all of `/api/*`.
-    const proxied = ["/api/health", "/api/notes", "/api/notes/:path*", "/api/tags"];
+    const proxied = [
+      "/api/health",
+      "/api/notes",
+      "/api/notes/:path*",
+      "/api/tags",
+      "/api/account",
+      "/api/account/:path*",
+    ];
     return proxied.map((source) => ({
       source,
       destination: `${apiOrigin}${source}`,

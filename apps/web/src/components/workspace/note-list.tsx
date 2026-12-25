@@ -125,8 +125,8 @@ export function NoteList({
               </button>
               <button
                 type="button"
-                title="Export all notes as a zip"
-                aria-label="Export all notes as a zip"
+                title="Export all notes & drawings as a zip"
+                aria-label="Export all notes & drawings as a zip"
                 onClick={onExportAll}
                 disabled={exportingAll}
                 className="inline-flex h-8 w-8 flex-none items-center justify-center rounded-lg text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink disabled:opacity-50"

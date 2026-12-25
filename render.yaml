@@ -18,3 +18,5 @@ services:
         sync: false
       - key: WEB_ORIGIN
         sync: false
+      - key: CRON_SECRET
+        sync: false

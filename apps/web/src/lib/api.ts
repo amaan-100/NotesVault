@@ -1,3 +1,5 @@
+import { clearAccountLocalData } from "./local-drafts";
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -64,7 +66,23 @@ export async function api<T>(path: string, options: ApiOptions = {}): Promise<T>
       typeof window !== "undefined" &&
       window.location.pathname.startsWith("/app")
     ) {
-      window.location.assign("/login");
+      if (code === "ACCOUNT_DELETED") {
+        clearAccountLocalData();
+        // Clear the cached session cookie too, otherwise the login page would bounce back to /app.
+        try {
+          await fetch("/api/auth/sign-out", {
+            method: "POST",
+            credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body: "{}",
+          });
+        } catch {
+          // still redirect to the login notice
+        }
+        window.location.assign("/login?deleted=1");
+      } else {
+        window.location.assign("/login");
+      }
     }
     throw new ApiError(message, res.status, code, errObj?.details);
   }

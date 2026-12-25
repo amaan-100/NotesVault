@@ -49,7 +49,7 @@ export default function AboutPage() {
         Most note tools ask you to choose between polish and ownership: either a rich editor with no
         way out, or a set of files that never quite feels like an app. NotesVault tries to sit
         between those. The editor is quick, the drawing tools are real, and every note can leave as
-        Markdown.
+        Markdown with its drawings as PNG files.
       </p>
       <p>
         The scope is deliberately small: notes, tags, search, drawing and export. There are no

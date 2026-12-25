@@ -9,6 +9,7 @@ import {
 } from "@notesvault/shared";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  AlertTriangle,
   Download,
   FileDown,
   FileText,
@@ -28,7 +29,14 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Kbd, useModKey } from "@/components/ui/kbd";
 import { Logo } from "@/components/ui/logo";
 import { useToast } from "@/components/ui/toast";
+import {
+  cancelAccountDeletion,
+  fetchAccountDeletion,
+  scheduleAccountDeletion,
+} from "@/lib/account-api";
 import { authClient } from "@/lib/auth-client";
+import { drawingToPngBlob } from "@/lib/drawing-export";
+import { clearAllLocalDrafts } from "@/lib/local-drafts";
 import {
   createNote,
   deleteNoteForever,
@@ -52,8 +60,9 @@ import {
 import { getSession } from "@/lib/session";
 import { setSignedInHint } from "@/lib/session-hint";
 import { useTheme } from "@/lib/theme";
-import { cn } from "@/lib/utils";
+import { cn, formatFullDate } from "@/lib/utils";
 import { CommandPalette, type PaletteAction } from "./command-palette";
+import { DeleteAccountDialog } from "./delete-account-dialog";
 import { NoteEditor } from "./note-editor";
 import { NoteList } from "./note-list";
 import { ShortcutsDialog } from "./shortcuts-dialog";
@@ -161,6 +170,7 @@ function Notebook({
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [accountDialogOpen, setAccountDialogOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [exportingId, setExportingId] = useState<string | null>(null);
   const [exportingAll, setExportingAll] = useState(false);
@@ -214,8 +224,16 @@ function Notebook({
     queryFn: ({ signal }) => fetchTags(signal),
   });
 
+  const deletionQuery = useQuery({
+    queryKey: ["account-deletion"],
+    queryFn: ({ signal }) => fetchAccountDeletion(signal),
+    staleTime: 30_000,
+    retry: 0,
+  });
+
   const notes = notesQuery.data?.notes ?? [];
   const tags = tagsQuery.data?.tags ?? [];
+  const deletion = deletionQuery.data?.deletion ?? null;
 
   // ── URL helpers ─────────────────────────────────────────────────────────
   function writeUrl(nextView: NoteView, nextTag: string | null, nextNote: string | null) {
@@ -394,26 +412,61 @@ function Notebook({
       const { default: JSZip } = await import("jszip");
       const zip = new JSZip();
       const used = new Map<string, number>();
+      let drawingCount = 0;
       for (let i = 0; i < list.notes.length; i += 4) {
         const batch = list.notes.slice(i, i + 4);
         const parts = await Promise.all(
-          batch.map(async (n) => ({ note: n, markdown: await fetchNoteMarkdown(n.id) })),
+          batch.map(async (n) => {
+            const markdown = await fetchNoteMarkdown(n.id);
+            const drawing = n.hasDrawing ? ((await fetchNote(n.id)).note.drawing ?? null) : null;
+            return { note: n, markdown, drawing };
+          }),
         );
-        for (const { note, markdown } of parts) {
+        for (const { note, markdown, drawing } of parts) {
           const base = safeFilename(note.title, "note");
           const count = used.get(base) ?? 0;
           used.set(base, count + 1);
-          zip.file(count > 0 ? `${base}-${count + 1}.md` : `${base}.md`, markdown);
+          const name = count > 0 ? `${base}-${count + 1}` : base;
+          zip.file(`${name}.md`, markdown);
+          if (drawing && drawing.strokes.length > 0) {
+            try {
+              const png = await drawingToPngBlob(drawing);
+              zip.file(`drawings/${name}.png`, png);
+              zip.file(`drawings/${name}.json`, JSON.stringify(drawing));
+              drawingCount += 1;
+            } catch {
+              // Keep exporting the rest even if one drawing fails to render
+            }
+          }
         }
       }
       const blob = await zip.generateAsync({ type: "blob" });
       downloadFile("notesvault-export.zip", blob, "application/zip");
-      toast(`Exported ${list.notes.length} note${list.notes.length === 1 ? "" : "s"}`);
+      toast(
+        `Exported ${list.notes.length} note${list.notes.length === 1 ? "" : "s"}${
+          drawingCount > 0 ? ` · ${drawingCount} drawing${drawingCount === 1 ? "" : "s"}` : ""
+        }`,
+      );
     } catch (error) {
       toast(error instanceof Error ? error.message : "Couldn't export all notes.", "err");
     } finally {
       setExportingAll(false);
     }
+  }
+
+  async function handleScheduleAccountDeletion() {
+    const res = await scheduleAccountDeletion();
+    queryClient.setQueryData(["account-deletion"], res);
+    clearAllLocalDrafts();
+    if (res.deletion) {
+      toast(`Account scheduled for deletion on ${formatFullDate(res.deletion.executeAfter)}`);
+    }
+  }
+
+  async function handleCancelAccountDeletion() {
+    await cancelAccountDeletion();
+    queryClient.setQueryData(["account-deletion"], { deletion: null });
+    toast("Account deletion cancelled");
   }
 
   function openImportPicker() {
@@ -504,7 +557,7 @@ function Notebook({
         void saveNowRef.current?.();
         return;
       }
-      if (paletteOpen || shortcutsOpen || confirm) return;
+      if (paletteOpen || shortcutsOpen || confirm || accountDialogOpen) return;
       const target = event.target as HTMLElement | null;
       const editable =
         !!target &&
@@ -530,7 +583,7 @@ function Notebook({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [paletteOpen, shortcutsOpen, confirm, view, q]);
+  }, [paletteOpen, shortcutsOpen, confirm, accountDialogOpen, view, q]);
 
   // ── Palette actions ─────────────────────────────────────────────────────
   const cachedNote = selectedId
@@ -566,8 +619,8 @@ function Notebook({
       : []),
     {
       id: "export-all",
-      label: "Export all notes as a zip",
-      keywords: "download backup",
+      label: "Export all notes & drawings as a zip",
+      keywords: "download backup drawings",
       icon: <Download size={14} />,
       run: () => void handleExportAll(),
     },
@@ -608,6 +661,16 @@ function Notebook({
       run: () => setShortcutsOpen(true),
     },
     {
+      id: "account-deletion",
+      label: "Delete account & data…",
+      keywords: "remove erase gdpr close export backup",
+      icon: <AlertTriangle size={14} />,
+      run: () => {
+        setPaletteOpen(false);
+        setAccountDialogOpen(true);
+      },
+    },
+    {
       id: "logout",
       label: "Log out",
       keywords: "sign out exit",
@@ -635,6 +698,51 @@ function Notebook({
 
   return (
     <div className="nv-app flex h-svh overflow-hidden bg-bg text-ink">
+      {deletion && (
+        <div className="pointer-events-none fixed inset-x-0 top-3 z-[70] flex justify-center px-4">
+          <div
+            role="status"
+            className="pointer-events-auto flex max-w-[760px] flex-wrap items-center justify-center gap-x-3 gap-y-2 rounded-xl border border-warn/35 bg-warn-soft px-4 py-2.5 text-[12.5px] text-ink shadow-[var(--shadow-soft)]"
+          >
+            <AlertTriangle size={15} className="flex-none text-warn" />
+            <span>
+              Account deletion scheduled for{" "}
+              <strong className="font-medium">{formatFullDate(deletion.executeAfter)}</strong>.
+            </span>
+            <span className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void handleExportAll()}
+                disabled={exportingAll}
+                className="inline-flex h-7 items-center rounded-lg border border-warn/30 bg-surface px-2.5 text-[12px] font-medium text-ink transition-colors hover:border-warn/60 disabled:opacity-60"
+              >
+                {exportingAll ? "Preparing…" : "Download backup"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  void handleCancelAccountDeletion().catch((error: unknown) => {
+                    toast(
+                      error instanceof Error ? error.message : "Couldn't cancel deletion.",
+                      "err",
+                    );
+                  });
+                }}
+                className="inline-flex h-7 items-center rounded-lg bg-accent px-2.5 text-[12px] font-medium text-accent-fg transition-colors hover:bg-accent-hover"
+              >
+                Cancel deletion
+              </button>
+              <button
+                type="button"
+                onClick={() => setAccountDialogOpen(true)}
+                className="inline-flex h-7 items-center rounded-lg px-2 text-[12px] font-medium text-ink-2 transition-colors hover:bg-surface hover:text-ink"
+              >
+                Details
+              </button>
+            </span>
+          </div>
+        </div>
+      )}
       {sidebarOpen && (
         <div
           className="fixed inset-0 z-30 bg-[var(--overlay)] lg:hidden"
@@ -659,6 +767,7 @@ function Notebook({
           setShortcutsOpen(true);
         }}
         onLogout={() => void handleLogout()}
+        onDeleteAccount={() => setAccountDialogOpen(true)}
       />
 
       <section
@@ -751,6 +860,15 @@ function Notebook({
         onCancel={() => {
           if (!confirmBusy) setConfirm(null);
         }}
+      />
+      <DeleteAccountDialog
+        open={accountDialogOpen}
+        deletion={deletion}
+        exporting={exportingAll}
+        onClose={() => setAccountDialogOpen(false)}
+        onDownloadAll={handleExportAll}
+        onSchedule={handleScheduleAccountDeletion}
+        onCancelDeletion={handleCancelAccountDeletion}
       />
       <span className="sr-only" aria-live="polite">
         {notesQuery.isFetching ? "Loading notes" : `${notes.length} notes shown`}
