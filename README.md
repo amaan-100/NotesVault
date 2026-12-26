@@ -77,9 +77,39 @@
 
 ## Architecture
 
-<p align="center">
-  <img src="docs/assets/architecture.png" alt="Architecture diagram: Browser → Vercel (Next.js web app and server routes) → Neon Auth / Render Hono API → Neon Postgres" />
-</p>
+```mermaid
+flowchart TB
+  browser["Browser<br/>Laptop & phone"]
+
+  subgraph vercel["Vercel · Next.js 16"]
+    direction LR
+    web["Web app<br/>App Router · TipTap · draw canvas"]
+    routes["Server routes<br/>/api/auth/* proxy · /api/config · rewrites"]
+  end
+
+  subgraph render["Render · Hono API"]
+    api["Notes · tags · search · Markdown<br/>Drizzle ORM · Zod"]
+  end
+
+  subgraph neon["Neon · one branch"]
+    direction LR
+    auth["Neon Auth<br/>Managed Better Auth · sessions"]
+    db[("Neon Postgres<br/>public.notes · neon_auth schema")]
+  end
+
+  google["Google OAuth"]
+
+  browser -->|"HTTPS · cookies"| web
+  browser -->|"/api/*"| routes
+  routes -->|"/api/auth/*"| auth
+  routes -->|"/api/notes · /api/tags · /api/account"| api
+  auth -->|"OAuth"| google
+  api -.->|"verify cookie · GET /get-session"| auth
+  api -->|"pooled SQL"| db
+  auth -->|"neon_auth schema"| db
+```
+
+<sub>Prefer a designed version? [Open the hand-drawn architecture diagram](docs/assets/architecture.png).</sub>
 
 Everything a browser sees comes from one origin, `thenotesvault.vercel.app`:
 
