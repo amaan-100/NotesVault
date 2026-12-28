@@ -33,16 +33,16 @@
 
 ## Highlights
 
-- **Write properly** — a TipTap editor with headings, bold/italic/underline/strike, inline code, code blocks, quotes, links, bullet and numbered lists, and interactive checklists.
+- **Write properly** — a TipTap editor with headings, bold/italic/underline/strike, inline code, code blocks, quotes, links, bullet and numbered lists, interactive checklists and an adaptive formatting toolbar (core marks + More menu when the pane is narrow, full toolbar when wide).
 - **Draw the thought** — pen, pencil and marker with pressure-tapered ink, ten inks plus a custom colour, brush sizes, undo/redo and vector strokes that stay sharp at any size.
 - **Hold to snap shapes** — pause at the end of a stroke and it snaps into a clean line, rectangle, square, circle, ellipse, triangle, diamond, star or arrow. Ink adapts automatically to light and dark themes.
 - **Two erasers, like a good notes app** — _Area_ erases only the ink under the eraser, splitting strokes into the pieces that remain (pen pressure preserved). _Whole line_ removes the whole line you touch. A ring shows the eraser size.
 - **Find anything** — Postgres full-text search over titles, bodies and tags with a substring fallback, tag filters with live counts, and sort by newest, last edited or title.
 - **Never lose a thought** — debounced autosave with a visible status, optimistic concurrency (conflicts show a pick-a-version banner), a local draft backup for crashes/offline use, and keepalive flushes on tab hide.
-- **Keep it tidy** — pin notes, 30-day Trash with restore, Markdown import, single-note `.md` export and a zip export of the whole notebook, drawings included as PNG + JSON.
+- **Keep it tidy** — pin notes, 30-day Trash with restore, compact tags with an Add tags / Edit button, Markdown import, single-note `.md` export and a zip export of the whole notebook, drawings included as PNG + JSON.
 - **Drawings leave too** — download any drawing as a PNG straight from Draw mode; the whole-notebook zip adds every drawing under `drawings/` as PNG and vector JSON.
 - **Leave cleanly** — delete your account and all data from the sidebar. NotesVault prompts you to download everything first, then schedules deletion with a 7-day grace period you can cancel any time before it ends.
-- **Expand the note** — hide the sidebar and notes list for a focused, wider writing and drawing canvas with the expand button in the note header or `⌘/Ctrl ⇧ E`; press `Esc` to return.
+- **Expand the note** — smoothly hide the sidebar and notes list for a focused, wider writing and drawing canvas with the expand button in the note header or `⌘/Ctrl ⇧ E`; press `Esc` to return.
 - **Fast in and out** — command palette (`⌘/Ctrl K`), `N` for a new note, `/` for search, `⌘/Ctrl S` to save, `⌘/Ctrl ⇧ E` to expand or exit the note, `?` for shortcuts.
 - **Real accounts** — email & password plus Google sign-in through **Neon Auth** (managed Better Auth). Session cookies stay first-party behind the Vercel origin.
 - **Made for phones too** — light, dark or system theme with no flash, and a responsive layout with a sidebar drawer and single-pane navigation.

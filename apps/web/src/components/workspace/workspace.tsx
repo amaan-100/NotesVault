@@ -778,7 +778,7 @@ function Notebook({
           </div>
         </div>
       )}
-      {!expanded && sidebarOpen && (
+      {sidebarOpen && !expanded && (
         <div
           className="fixed inset-0 z-30 bg-[var(--overlay)] lg:hidden"
           onClick={() => setSidebarOpen(false)}
@@ -786,35 +786,39 @@ function Notebook({
         />
       )}
 
-      {!expanded && (
-        <Sidebar
-          open={sidebarOpen}
-          onClose={() => setSidebarOpen(false)}
-          user={user}
-          view={view}
-          activeTag={activeTag}
-          tags={tags}
-          onSelectView={changeView}
-          onSelectTag={chooseTag}
-          onNewNote={() => void handleNewNote()}
-          creating={creating}
-          onOpenShortcuts={() => {
-            setSidebarOpen(false);
-            setShortcutsOpen(true);
-          }}
-          onLogout={() => void handleLogout()}
-          onDeleteAccount={() => setAccountDialogOpen(true)}
-        />
-      )}
+      <Sidebar
+        open={sidebarOpen}
+        collapsed={expanded}
+        onClose={() => setSidebarOpen(false)}
+        user={user}
+        view={view}
+        activeTag={activeTag}
+        tags={tags}
+        onSelectView={changeView}
+        onSelectTag={chooseTag}
+        onNewNote={() => void handleNewNote()}
+        creating={creating}
+        onOpenShortcuts={() => {
+          setSidebarOpen(false);
+          setShortcutsOpen(true);
+        }}
+        onLogout={() => void handleLogout()}
+        onDeleteAccount={() => setAccountDialogOpen(true)}
+      />
 
-      {!expanded && (
-        <section
-          className={cn(
-            "flex min-h-0 min-w-0 flex-1 flex-col md:flex-none md:w-[330px] md:border-r md:border-line xl:w-[352px]",
-            selectedId ? "hidden md:flex" : "flex",
-          )}
-          aria-label="Notes"
-        >
+      <section
+        className={cn(
+          "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden border-line bg-bg transition-[width,opacity,border-color] duration-300 ease-out md:flex-none md:border-r",
+          selectedId ? "hidden md:flex" : "flex",
+          expanded
+            ? "md:w-0 md:border-r-0 md:pointer-events-none md:opacity-0"
+            : "md:w-[330px] xl:w-[352px]",
+        )}
+        aria-label="Notes"
+        aria-hidden={expanded || undefined}
+        inert={expanded || undefined}
+      >
+        <div className="flex min-h-0 w-full flex-1 flex-col md:w-[330px] xl:w-[352px]">
           <NoteList
             view={view}
             activeTag={activeTag}
@@ -843,8 +847,8 @@ function Notebook({
             onExportAll={() => void handleExportAll()}
             exportingAll={exportingAll}
           />
-        </section>
-      )}
+        </div>
+      </section>
 
       <section
         className={cn("min-h-0 min-w-0 flex-1 flex-col", selectedId ? "flex" : "hidden md:flex")}

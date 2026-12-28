@@ -18,6 +18,7 @@ test("register, write a note, autosave, draw and persist across reload", async (
   await page.keyboard.type("A note written by the smoke test.");
 
   await expect(page.getByText(/Saved/)).toBeVisible({ timeout: 10_000 });
+  await page.getByRole("button", { name: "Add tags" }).click();
   await page.getByLabel("Tags").fill("Testing, Smoke");
   await page.getByLabel("Tags").blur();
   await page.waitForTimeout(1200);

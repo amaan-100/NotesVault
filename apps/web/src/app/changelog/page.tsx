@@ -13,8 +13,10 @@ const RELEASES = [
     title: "Room to write",
     changes: [
       "Expand any note to hide the sidebar and notes list and widen the editor and drawing canvas",
-      "Toggle with the expand button in the note header or Ctrl/⌘ Shift E; press Esc to exit",
-      "Command palette and keyboard shortcuts sheet include the expanded view",
+      "Smooth collapse animation for the side panels and reading column; toggle with the header button, Ctrl/⌘ Shift E or Esc",
+      "Formatting toolbar adapts to the space: Bold, Italic, Underline and a More menu when narrow, the full toolbar when wide",
+      "Tags stay in a compact row with an Add tags / Edit button instead of a full input at the bottom",
+      "Tighter mobile spacing and touch targets; command palette and shortcuts sheet include the expanded view",
     ],
   },
   {

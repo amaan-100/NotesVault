@@ -20,6 +20,7 @@ import {
   Pen,
   PenLine,
   Pin,
+  Plus,
   RotateCcw,
   Tag,
   Trash2,
@@ -191,9 +192,17 @@ export function NoteEditor({
   const [recovery, setRecovery] = useState<RecoveryDraft | null>(null);
   const [syncVersion, setSyncVersion] = useState(0);
   const [downloadingDrawing, setDownloadingDrawing] = useState(false);
+  const [tagsOpen, setTagsOpen] = useState(false);
+  const tagsInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!tagsOpen) return;
+    const timer = window.setTimeout(() => tagsInputRef.current?.focus(), 20);
+    return () => window.clearTimeout(timer);
+  }, [tagsOpen]);
   // Expanded notes hide the side panels and get a wider reading column.
   const contentColumn = cn(
-    "mx-auto w-full px-5 py-7 md:px-10 md:py-9",
+    "mx-auto w-full px-4 py-5 transition-[max-width] duration-300 ease-out md:px-10 md:py-9",
     expanded ? "max-w-[1040px]" : "max-w-[820px]",
   );
 
@@ -1006,28 +1015,65 @@ export function NoteEditor({
             )}
           </div>
 
-          <div className="mt-7 border-t border-line pt-5">
-            <label
-              htmlFor={`tags-${noteId}`}
-              className="flex items-center gap-1.5 text-[12px] font-medium text-ink-3"
-            >
-              <Tag size={12} /> Tags
-            </label>
-            <input
-              id={`tags-${noteId}`}
-              type="text"
-              value={tagsInput}
-              onChange={(e) => updateTagsInput(e.target.value)}
-              onBlur={normalizeTagsOnBlur}
-              placeholder="Add tags, separated by commas"
-              className="mt-2 h-10 w-full rounded-lg border border-line bg-surface px-3 text-[14px] text-ink outline-none transition-[border-color,box-shadow] placeholder:text-ink-3/60 focus:border-accent focus:ring-[3px] focus:ring-accent/15"
-            />
-            {parsedTags.length > 0 && (
-              <div className="mt-2.5 flex flex-wrap gap-1.5">
-                {parsedTags.map((tag) => (
-                  <TagPill key={tag} tag={tag} />
-                ))}
-              </div>
+          <div className="mt-5 border-t border-line pt-4">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+              <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-ink-3">
+                <Tag size={12} /> Tags
+              </span>
+              {parsedTags.map((tag) => (
+                <TagPill key={tag} tag={tag} />
+              ))}
+              <button
+                type="button"
+                data-tags-toggle="true"
+                onClick={() => {
+                  if (tagsOpen) {
+                    normalizeTagsOnBlur();
+                    setTagsOpen(false);
+                  } else {
+                    setTagsOpen(true);
+                  }
+                }}
+                aria-expanded={tagsOpen}
+                aria-controls={`tags-${noteId}`}
+                className="inline-flex h-7 items-center gap-1 rounded-full border border-dashed border-line-2 px-2.5 text-[11.5px] font-medium text-ink-3 transition-colors hover:border-ink-3 hover:text-ink"
+              >
+                {tagsOpen ? (
+                  "Done"
+                ) : parsedTags.length > 0 ? (
+                  "Edit"
+                ) : (
+                  <>
+                    <Plus size={12} /> Add tags
+                  </>
+                )}
+              </button>
+            </div>
+            {tagsOpen && (
+              <input
+                id={`tags-${noteId}`}
+                ref={tagsInputRef}
+                type="text"
+                value={tagsInput}
+                aria-label="Tags"
+                onChange={(e) => updateTagsInput(e.target.value)}
+                onBlur={(event) => {
+                  const next = event.relatedTarget as HTMLElement | null;
+                  normalizeTagsOnBlur();
+                  if (!next?.closest("[data-tags-toggle]")) setTagsOpen(false);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    normalizeTagsOnBlur();
+                    setTagsOpen(false);
+                  } else if (event.key === "Escape") {
+                    setTagsOpen(false);
+                  }
+                }}
+                placeholder="Add tags, separated by commas"
+                className="mt-2.5 h-10 w-full rounded-lg border border-line bg-surface px-3 text-[14px] text-ink outline-none transition-[border-color,box-shadow] placeholder:text-ink-3/60 focus:border-accent focus:ring-[3px] focus:ring-accent/15"
+              />
             )}
           </div>
         </div>
