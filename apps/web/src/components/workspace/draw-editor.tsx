@@ -3,10 +3,12 @@
 import type { Drawing, DrawingPoint, DrawingStroke, DrawingTool } from "@notesvault/shared";
 import { DRAW_COLORS } from "@notesvault/shared";
 import {
+  ChevronDown,
   Download,
   Eraser,
   Highlighter,
   LoaderCircle,
+  Palette,
   Pencil,
   PenLine,
   Redo2,
@@ -50,6 +52,22 @@ const TOOLS: Array<{ id: DrawingTool; label: string; icon: React.ReactNode }> = 
   { id: "pencil", label: "Pencil", icon: <Pencil size={14} /> },
   { id: "marker", label: "Marker", icon: <Highlighter size={14} /> },
 ];
+
+/** A short row of favourites; the rest of the palette lives in the colour picker. */
+const QUICK_COLORS = ["#191714", "#B3382C", "#2F6B4F", "#1F4B99"] as const;
+
+const COLOR_NAMES: Record<string, string> = {
+  "#191714": "Ink black",
+  "#5F5A52": "Graphite",
+  "#B3382C": "Brick red",
+  "#C2671A": "Terracotta",
+  "#A88A1F": "Mustard",
+  "#2F6B4F": "Forest green",
+  "#1F4B99": "Cobalt blue",
+  "#2B5F75": "Teal",
+  "#7A3E65": "Plum",
+  "#8A5A3B": "Cocoa",
+};
 
 /** Turns recognizer output (readonly points) into stored strokes. */
 function toDrawingStrokes(strokes: readonly StrokeLike[]): DrawingStroke[] {
@@ -97,6 +115,7 @@ export function DrawEditor({
   const [strokeCount, setStrokeCount] = useState(strokesRef.current.length);
   const [historyTick, setHistoryTick] = useState(0);
   const [customColor, setCustomColor] = useState("#7A4B2A");
+  const [colorMenuOpen, setColorMenuOpen] = useState(false);
   const [eraserMode, setEraserMode] = useState<EraserMode>(() => {
     try {
       return window.localStorage.getItem("nv-eraser-mode") === "stroke" ? "stroke" : "area";
@@ -129,6 +148,18 @@ export function DrawEditor({
       // ignore storage errors
     }
   }, [snapEnabled]);
+
+  useEffect(() => {
+    if (!colorMenuOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.stopPropagation();
+        setColorMenuOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [colorMenuOpen]);
 
   useEffect(() => {
     onChangeRef.current = onChange;
@@ -573,212 +604,316 @@ export function DrawEditor({
   // historyTick keeps the two flags above fresh after ref-only mutations
   void historyTick;
 
+  const sizePreview = Math.min(18, Math.max(4, 3 + size * 1.25));
+  const sizeControl = (
+    <span className="flex items-center gap-2">
+      <span className="flex h-5 w-5 flex-none items-center justify-center" aria-hidden>
+        <span
+          className={cn("rounded-full", tool === "eraser" && "border-[1.5px] border-ink-2")}
+          style={{
+            width: sizePreview,
+            height: sizePreview,
+            background: tool === "eraser" ? "transparent" : adaptInkColor(color, resolvedTheme),
+          }}
+        />
+      </span>
+      <input
+        type="range"
+        min={1}
+        max={12}
+        step={1}
+        value={size}
+        onChange={(event) => setSize(Number(event.target.value))}
+        className="nv-range w-14 @xl:w-[76px]"
+        aria-label="Brush size"
+      />
+    </span>
+  );
+
   return (
     <div
-      className="nv-canvas overflow-hidden rounded-xl border border-line bg-canvas"
+      className="nv-canvas @container overflow-hidden rounded-xl border border-line bg-canvas"
       onContextMenu={(event) => event.preventDefault()}
     >
-      <div className="flex flex-wrap items-center gap-1 border-b border-line bg-surface-2/40 px-2 py-1.5">
-        {TOOLS.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => setTool(item.id)}
-            aria-pressed={tool === item.id}
-            title={item.label}
-            className={cn(
-              "inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-medium transition-colors sm:h-8",
-              tool === item.id
-                ? "bg-accent text-accent-fg"
-                : "text-ink-2 hover:bg-surface hover:text-ink",
-            )}
-          >
-            {item.icon}
-            <span className="hidden sm:inline">{item.label}</span>
-          </button>
-        ))}
-        <button
-          type="button"
-          onClick={() => setTool("eraser")}
-          aria-pressed={tool === "eraser"}
-          title="Eraser"
-          className={cn(
-            "inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-medium transition-colors sm:h-8",
-            tool === "eraser"
-              ? "bg-accent text-accent-fg"
-              : "text-ink-2 hover:bg-surface hover:text-ink",
-          )}
-        >
-          <Eraser size={14} />
-          <span className="hidden sm:inline">Eraser</span>
-        </button>
-        {tool === "eraser" && (
+      <div className="border-b border-line bg-surface-2/40">
+        <div className="flex items-center gap-1.5 px-2 py-1.5">
           <div
             role="group"
-            aria-label="Eraser mode"
-            className="flex flex-none items-center rounded-lg border border-line bg-surface p-0.5"
+            aria-label="Drawing tools"
+            className="flex items-center gap-0.5 rounded-lg bg-surface-2 p-0.5"
           >
+            {TOOLS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setTool(item.id)}
+                aria-pressed={tool === item.id}
+                aria-label={item.label}
+                title={item.label}
+                className={cn(
+                  "inline-flex h-9 items-center gap-1.5 rounded-md px-2.5 text-[12px] font-medium transition-colors sm:h-8",
+                  tool === item.id ? "bg-surface text-ink shadow-sm" : "text-ink-3 hover:text-ink",
+                )}
+              >
+                {item.icon}
+                <span className="hidden @xl:inline">{item.label}</span>
+              </button>
+            ))}
             <button
               type="button"
-              onClick={() => setEraserMode("area")}
-              aria-pressed={eraserMode === "area"}
-              title="Area eraser — erase only the ink where the eraser passes"
+              onClick={() => setTool("eraser")}
+              aria-pressed={tool === "eraser"}
+              aria-label="Eraser"
+              title="Eraser"
               className={cn(
-                "inline-flex h-9 items-center rounded-md px-2.5 text-[11.5px] font-medium transition-colors sm:h-7",
-                eraserMode === "area"
-                  ? "bg-accent text-accent-fg"
-                  : "text-ink-2 hover:bg-surface-2 hover:text-ink",
+                "inline-flex h-9 items-center gap-1.5 rounded-md px-2.5 text-[12px] font-medium transition-colors sm:h-8",
+                tool === "eraser" ? "bg-surface text-ink shadow-sm" : "text-ink-3 hover:text-ink",
               )}
             >
-              Area
-            </button>
-            <button
-              type="button"
-              onClick={() => setEraserMode("stroke")}
-              aria-pressed={eraserMode === "stroke"}
-              title="Stroke eraser — remove the whole line you touch"
-              className={cn(
-                "inline-flex h-9 items-center rounded-md px-2.5 text-[11.5px] font-medium transition-colors sm:h-7",
-                eraserMode === "stroke"
-                  ? "bg-accent text-accent-fg"
-                  : "text-ink-2 hover:bg-surface-2 hover:text-ink",
-              )}
-            >
-              Whole line
+              <Eraser size={14} />
+              <span className="hidden @xl:inline">Eraser</span>
             </button>
           </div>
-        )}
 
-        <span className="mx-1 h-5 w-px flex-none bg-line" aria-hidden />
-
-        <span className="flex items-center gap-1">
-          {DRAW_COLORS.map((preset) => (
+          <span className="ml-auto flex items-center gap-0.5">
             <button
-              key={preset}
               type="button"
-              onClick={() => {
-                setColor(preset);
-                setTool((current) => (current === "eraser" ? "pen" : current));
-              }}
-              aria-label={`Use colour ${preset}`}
-              aria-pressed={color === preset}
-              className={cn(
-                "h-[18px] w-[18px] flex-none rounded-full border border-black/10 transition-transform hover:scale-110",
-                color === preset && "ring-2 ring-accent ring-offset-2 ring-offset-surface-2",
+              title="Download drawing as PNG"
+              aria-label="Download drawing as PNG"
+              disabled={strokeCount === 0 || downloadingDrawing}
+              onClick={onDownloadDrawing}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-ink-2 transition-colors hover:bg-surface hover:text-ink disabled:opacity-30 sm:h-8 sm:w-8"
+            >
+              {downloadingDrawing ? (
+                <LoaderCircle size={14} className="nv-spin" />
+              ) : (
+                <Download size={14} />
               )}
-              // Swatches show the ink as it will appear on the current canvas (adapted for dark mode)
-              style={{ background: adaptInkColor(preset, resolvedTheme) }}
-            />
-          ))}
-          <label
-            className={cn(
-              "relative h-[18px] w-[18px] flex-none cursor-pointer overflow-hidden rounded-full border border-dashed border-line-2",
-              !DRAW_COLORS.includes(color as (typeof DRAW_COLORS)[number]) &&
-                "ring-2 ring-accent ring-offset-2 ring-offset-surface-2",
-            )}
-            title="Custom colour"
-          >
-            <input
-              type="color"
-              value={customColor}
-              aria-label="Custom colour"
-              className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-              onChange={(e) => {
-                setCustomColor(e.target.value);
-                setColor(e.target.value.toUpperCase());
-                setTool((current) => (current === "eraser" ? "pen" : current));
-              }}
-            />
-            <span
-              className="pointer-events-none absolute inset-0"
-              style={{
-                background: `conic-gradient(#C2671A, #2F6B4F, #1F4B99, #B3382C, #C2671A)`,
-              }}
-            />
-          </label>
-        </span>
+            </button>
+            <button
+              type="button"
+              title="Undo"
+              aria-label="Undo"
+              disabled={!canUndo}
+              onClick={() => controllerRef.current?.undo()}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-ink-2 transition-colors hover:bg-surface hover:text-ink disabled:opacity-30 sm:h-8 sm:w-8"
+            >
+              <Undo2 size={14} />
+            </button>
+            <button
+              type="button"
+              title="Redo"
+              aria-label="Redo"
+              disabled={!canRedo}
+              onClick={() => controllerRef.current?.redo()}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-ink-2 transition-colors hover:bg-surface hover:text-ink disabled:opacity-30 sm:h-8 sm:w-8"
+            >
+              <Redo2 size={14} />
+            </button>
+            <button
+              type="button"
+              title="Clear drawing"
+              aria-label="Clear drawing"
+              onClick={() => controllerRef.current?.clear()}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-ink-2 transition-colors hover:bg-danger-soft hover:text-danger sm:h-8 sm:w-8"
+            >
+              <Trash2 size={14} />
+            </button>
+          </span>
+        </div>
 
-        <span className="mx-1 h-5 w-px flex-none bg-line" aria-hidden />
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 border-t border-line/60 px-2 py-1.5">
+          {tool === "eraser" ? (
+            <>
+              <div
+                role="group"
+                aria-label="Eraser mode"
+                className="flex flex-none items-center gap-0.5 rounded-lg bg-surface-2 p-0.5"
+              >
+                <button
+                  type="button"
+                  onClick={() => setEraserMode("area")}
+                  aria-pressed={eraserMode === "area"}
+                  title="Area eraser — erase only the ink where the eraser passes"
+                  className={cn(
+                    "inline-flex h-9 items-center rounded-md px-2.5 text-[11.5px] font-medium transition-colors sm:h-7",
+                    eraserMode === "area"
+                      ? "bg-surface text-ink shadow-sm"
+                      : "text-ink-3 hover:text-ink",
+                  )}
+                >
+                  Area
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEraserMode("stroke")}
+                  aria-pressed={eraserMode === "stroke"}
+                  title="Stroke eraser — remove the whole line you touch"
+                  className={cn(
+                    "inline-flex h-9 items-center rounded-md px-2.5 text-[11.5px] font-medium transition-colors sm:h-7",
+                    eraserMode === "stroke"
+                      ? "bg-surface text-ink shadow-sm"
+                      : "text-ink-3 hover:text-ink",
+                  )}
+                >
+                  Whole line
+                </button>
+              </div>
+              <span className="h-5 w-px flex-none bg-line" aria-hidden />
+              {sizeControl}
+              <span className="ml-auto hidden text-[11.5px] text-ink-3 @2xl:inline">
+                Area erases where you rub · Whole line removes the stroke
+              </span>
+            </>
+          ) : (
+            <>
+              <div className="relative flex items-center gap-1.5">
+                {QUICK_COLORS.map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => {
+                      setColor(preset);
+                      setTool((current) => (current === "eraser" ? "pen" : current));
+                    }}
+                    aria-label={`Use colour ${COLOR_NAMES[preset] ?? preset}`}
+                    aria-pressed={color === preset}
+                    title={COLOR_NAMES[preset] ?? preset}
+                    className={cn(
+                      "h-5 w-5 flex-none rounded-full border border-black/10 transition-transform hover:scale-110",
+                      color === preset && "ring-2 ring-accent ring-offset-2 ring-offset-surface-2",
+                    )}
+                    style={{ background: adaptInkColor(preset, resolvedTheme) }}
+                  />
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setColorMenuOpen((value) => !value)}
+                  aria-label="Choose colour"
+                  title="Choose colour"
+                  aria-haspopup="dialog"
+                  aria-expanded={colorMenuOpen}
+                  className={cn(
+                    "inline-flex h-9 items-center gap-0.5 rounded-lg border border-line bg-surface px-1.5 transition-colors hover:border-line-2 sm:h-8",
+                    colorMenuOpen && "border-accent ring-2 ring-accent/20",
+                  )}
+                >
+                  <span
+                    className="h-5 w-5 rounded-full border border-black/10"
+                    style={{ background: adaptInkColor(color, resolvedTheme) }}
+                  />
+                  <ChevronDown size={12} className="text-ink-3" />
+                </button>
 
-        <span className="flex items-center gap-2">
-          <span
-            className="h-2 w-2 flex-none rounded-full bg-ink"
-            style={{ transform: `scale(${0.6 + size * 0.09})` }}
-            aria-hidden
-          />
-          <input
-            type="range"
-            min={1}
-            max={12}
-            step={1}
-            value={size}
-            onChange={(e) => setSize(Number(e.target.value))}
-            className="nv-range w-[72px]"
-            aria-label="Brush size"
-          />
-        </span>
-
-        <button
-          type="button"
-          onClick={() => setSnapEnabled((value) => !value)}
-          aria-pressed={snapEnabled}
-          title="Snap shapes — hold still after drawing a circle, square, triangle or arrow"
-          className={cn(
-            "inline-flex h-9 flex-none items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-medium transition-colors sm:h-8",
-            snapEnabled
-              ? "bg-accent-soft text-accent"
-              : "text-ink-3 hover:bg-surface hover:text-ink",
+                {colorMenuOpen && (
+                  <>
+                    <button
+                      type="button"
+                      aria-label="Close colour picker"
+                      tabIndex={-1}
+                      className="fixed inset-0 z-20 cursor-default"
+                      onClick={() => setColorMenuOpen(false)}
+                    />
+                    <div
+                      role="dialog"
+                      aria-label="Colour picker"
+                      className="nv-pop absolute top-full left-0 z-30 mt-1.5 w-[min(272px,calc(100vw-2rem))] origin-top-left rounded-xl border border-line bg-surface p-3 shadow-[var(--shadow-float)]"
+                    >
+                      <div className="flex items-center justify-between gap-2 px-0.5 pb-2">
+                        <p className="text-[10.5px] font-semibold tracking-[0.12em] text-ink-3 uppercase">
+                          Ink colours
+                        </p>
+                        <span className="font-mono text-[10.5px] text-ink-3 uppercase">
+                          {color}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-5 gap-1.5">
+                        {DRAW_COLORS.map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => {
+                              setColor(preset);
+                              setTool((current) => (current === "eraser" ? "pen" : current));
+                              setColorMenuOpen(false);
+                            }}
+                            aria-label={`Use colour ${COLOR_NAMES[preset] ?? preset}`}
+                            aria-pressed={color === preset}
+                            title={COLOR_NAMES[preset] ?? preset}
+                            className={cn(
+                              "flex h-9 w-9 items-center justify-center rounded-full transition-transform hover:scale-105",
+                              color === preset &&
+                                "ring-2 ring-accent ring-offset-2 ring-offset-surface",
+                            )}
+                          >
+                            <span
+                              className="h-6 w-6 rounded-full border border-black/10"
+                              style={{ background: adaptInkColor(preset, resolvedTheme) }}
+                            />
+                          </button>
+                        ))}
+                      </div>
+                      <div className="mt-3 border-t border-line pt-2.5">
+                        <label className="flex cursor-pointer items-center gap-2.5 rounded-lg px-1 py-1 transition-colors hover:bg-surface-2/60">
+                          <span
+                            className={cn(
+                              "relative h-8 w-8 flex-none overflow-hidden rounded-full border border-line-2",
+                              !DRAW_COLORS.includes(color as (typeof DRAW_COLORS)[number]) &&
+                                "ring-2 ring-accent ring-offset-2 ring-offset-surface",
+                            )}
+                            style={{
+                              background:
+                                "conic-gradient(#C2671A, #2F6B4F, #1F4B99, #B3382C, #C2671A)",
+                            }}
+                          >
+                            <input
+                              type="color"
+                              value={customColor}
+                              aria-label="Custom colour"
+                              className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                              onChange={(event) => {
+                                setCustomColor(event.target.value);
+                                setColor(event.target.value.toUpperCase());
+                                setTool((current) => (current === "eraser" ? "pen" : current));
+                              }}
+                            />
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block text-[12.5px] font-medium text-ink">
+                              Custom colour
+                            </span>
+                            <span className="block text-[11px] text-ink-3">
+                              Open the colour wheel
+                            </span>
+                          </span>
+                          <Palette size={13} className="flex-none text-ink-3" />
+                        </label>
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
+              <span className="h-5 w-px flex-none bg-line" aria-hidden />
+              {sizeControl}
+              <button
+                type="button"
+                onClick={() => setSnapEnabled((value) => !value)}
+                aria-pressed={snapEnabled}
+                aria-label="Snap shapes"
+                title="Snap shapes — hold still after drawing a circle, square, triangle or arrow"
+                className={cn(
+                  "ml-auto inline-flex h-9 flex-none items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-medium transition-colors sm:h-8",
+                  snapEnabled
+                    ? "bg-accent-soft text-accent"
+                    : "text-ink-3 hover:bg-surface hover:text-ink",
+                )}
+              >
+                <Shapes size={14} />
+                <span className="hidden @xl:inline">Snap shapes</span>
+              </button>
+            </>
           )}
-        >
-          <Shapes size={14} />
-          <span className="hidden sm:inline">Snap shapes</span>
-        </button>
-
-        <span className="ml-auto flex items-center gap-0.5">
-          <button
-            type="button"
-            title="Download drawing as PNG"
-            aria-label="Download drawing as PNG"
-            disabled={strokeCount === 0 || downloadingDrawing}
-            onClick={onDownloadDrawing}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-ink-2 transition-colors hover:bg-surface hover:text-ink disabled:opacity-30 sm:h-8 sm:w-8"
-          >
-            {downloadingDrawing ? (
-              <LoaderCircle size={14} className="nv-spin" />
-            ) : (
-              <Download size={14} />
-            )}
-          </button>
-          <button
-            type="button"
-            title="Undo"
-            aria-label="Undo"
-            disabled={!canUndo}
-            onClick={() => controllerRef.current?.undo()}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-ink-2 transition-colors hover:bg-surface hover:text-ink disabled:opacity-30 sm:h-8 sm:w-8"
-          >
-            <Undo2 size={14} />
-          </button>
-          <button
-            type="button"
-            title="Redo"
-            aria-label="Redo"
-            disabled={!canRedo}
-            onClick={() => controllerRef.current?.redo()}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-ink-2 transition-colors hover:bg-surface hover:text-ink disabled:opacity-30 sm:h-8 sm:w-8"
-          >
-            <Redo2 size={14} />
-          </button>
-          <button
-            type="button"
-            title="Clear drawing"
-            aria-label="Clear drawing"
-            onClick={() => controllerRef.current?.clear()}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-ink-2 transition-colors hover:bg-danger-soft hover:text-danger sm:h-8 sm:w-8"
-          >
-            <Trash2 size={14} />
-          </button>
-        </span>
+        </div>
       </div>
 
       <div

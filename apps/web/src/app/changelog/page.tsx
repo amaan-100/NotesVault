@@ -8,6 +8,17 @@ export const metadata: Metadata = {
 
 const RELEASES = [
   {
+    version: "1.4",
+    date: "December 2026",
+    title: "A cleaner drawing palette",
+    changes: [
+      "Redesigned Draw mode: tools and actions on the top row, ink and brush settings underneath",
+      "Four quick colours stay on the toolbar; the full palette and a custom colour wheel live in a tidy colour picker",
+      "The eraser gets its own contextual row with Area / Whole line and eraser size",
+      "Container-aware controls stay compact and overflow-free from small phones to wide desktops",
+    ],
+  },
+  {
     version: "1.3",
     date: "December 2026",
     title: "Room to write",
