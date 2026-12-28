@@ -8,6 +8,16 @@ export const metadata: Metadata = {
 
 const RELEASES = [
   {
+    version: "1.3",
+    date: "December 2026",
+    title: "Room to write",
+    changes: [
+      "Expand any note to hide the sidebar and notes list and widen the editor and drawing canvas",
+      "Toggle with the expand button in the note header or Ctrl/⌘ Shift E; press Esc to exit",
+      "Command palette and keyboard shortcuts sheet include the expanded view",
+    ],
+  },
+  {
     version: "1.2",
     date: "December 2026",
     title: "Delete with a safety net",

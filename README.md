@@ -42,7 +42,8 @@
 - **Keep it tidy** — pin notes, 30-day Trash with restore, Markdown import, single-note `.md` export and a zip export of the whole notebook, drawings included as PNG + JSON.
 - **Drawings leave too** — download any drawing as a PNG straight from Draw mode; the whole-notebook zip adds every drawing under `drawings/` as PNG and vector JSON.
 - **Leave cleanly** — delete your account and all data from the sidebar. NotesVault prompts you to download everything first, then schedules deletion with a 7-day grace period you can cancel any time before it ends.
-- **Fast in and out** — command palette (`⌘/Ctrl K`), `N` for a new note, `/` for search, `⌘/Ctrl S` to save, `?` for shortcuts.
+- **Expand the note** — hide the sidebar and notes list for a focused, wider writing and drawing canvas with the expand button in the note header or `⌘/Ctrl ⇧ E`; press `Esc` to return.
+- **Fast in and out** — command palette (`⌘/Ctrl K`), `N` for a new note, `/` for search, `⌘/Ctrl S` to save, `⌘/Ctrl ⇧ E` to expand or exit the note, `?` for shortcuts.
 - **Real accounts** — email & password plus Google sign-in through **Neon Auth** (managed Better Auth). Session cookies stay first-party behind the Vercel origin.
 - **Made for phones too** — light, dark or system theme with no flash, and a responsive layout with a sidebar drawer and single-pane navigation.
 

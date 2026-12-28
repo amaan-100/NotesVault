@@ -12,8 +12,9 @@ const GROUPS = [
       { label: "Search notes", keys: ["/"] },
       { label: "Command palette", keys: ["MOD", "K"] },
       { label: "Save now", keys: ["MOD", "S"] },
+      { label: "Expand or exit the note", keys: ["MOD", "⇧", "E"] },
       { label: "Keyboard shortcuts", keys: ["?"] },
-      { label: "Close a dialog or palette", keys: ["Esc"] },
+      { label: "Close a dialog, or exit expanded note", keys: ["Esc"] },
     ],
   },
   {

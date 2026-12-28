@@ -16,6 +16,8 @@ import {
   Keyboard,
   LoaderCircle,
   LogOut,
+  Maximize2,
+  Minimize2,
   Moon,
   Pin,
   Plus,
@@ -171,6 +173,7 @@ function Notebook({
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [accountDialogOpen, setAccountDialogOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [creating, setCreating] = useState(false);
   const [exportingId, setExportingId] = useState<string | null>(null);
   const [exportingAll, setExportingAll] = useState(false);
@@ -179,6 +182,17 @@ function Notebook({
     note: NoteSummary;
   } | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
+
+  const toggleExpanded = useCallback(() => {
+    if (!selectedId) return;
+    setExpanded((value) => !value);
+    setSidebarOpen(false);
+  }, [selectedId]);
+
+  // Leave expanded view if the note was closed/removed
+  useEffect(() => {
+    if (!selectedId && expanded) setExpanded(false);
+  }, [selectedId, expanded]);
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const importInputRef = useRef<HTMLInputElement | null>(null);
@@ -557,7 +571,17 @@ function Notebook({
         void saveNowRef.current?.();
         return;
       }
+      if (modKey && event.shiftKey && key === "e") {
+        event.preventDefault();
+        toggleExpanded();
+        return;
+      }
       if (paletteOpen || shortcutsOpen || confirm || accountDialogOpen) return;
+      if (event.key === "Escape" && expanded) {
+        event.preventDefault();
+        setExpanded(false);
+        return;
+      }
       const target = event.target as HTMLElement | null;
       const editable =
         !!target &&
@@ -583,7 +607,7 @@ function Notebook({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [paletteOpen, shortcutsOpen, confirm, accountDialogOpen, view, q]);
+  }, [paletteOpen, shortcutsOpen, confirm, accountDialogOpen, expanded, toggleExpanded, view, q]);
 
   // ── Palette actions ─────────────────────────────────────────────────────
   const cachedNote = selectedId
@@ -624,6 +648,17 @@ function Notebook({
       icon: <Download size={14} />,
       run: () => void handleExportAll(),
     },
+    ...(selectedId
+      ? [
+          {
+            id: "toggle-expanded",
+            label: expanded ? "Exit expanded note" : "Expand note",
+            keywords: "fullscreen focus zen hide sidebar notes list distraction",
+            icon: expanded ? <Minimize2 size={14} /> : <Maximize2 size={14} />,
+            run: toggleExpanded,
+          } satisfies PaletteAction,
+        ]
+      : []),
     {
       id: "go-all",
       label: "Go to All notes",
@@ -743,7 +778,7 @@ function Notebook({
           </div>
         </div>
       )}
-      {sidebarOpen && (
+      {!expanded && sidebarOpen && (
         <div
           className="fixed inset-0 z-30 bg-[var(--overlay)] lg:hidden"
           onClick={() => setSidebarOpen(false)}
@@ -751,61 +786,65 @@ function Notebook({
         />
       )}
 
-      <Sidebar
-        open={sidebarOpen}
-        onClose={() => setSidebarOpen(false)}
-        user={user}
-        view={view}
-        activeTag={activeTag}
-        tags={tags}
-        onSelectView={changeView}
-        onSelectTag={chooseTag}
-        onNewNote={() => void handleNewNote()}
-        creating={creating}
-        onOpenShortcuts={() => {
-          setSidebarOpen(false);
-          setShortcutsOpen(true);
-        }}
-        onLogout={() => void handleLogout()}
-        onDeleteAccount={() => setAccountDialogOpen(true)}
-      />
-
-      <section
-        className={cn(
-          "flex min-h-0 min-w-0 flex-1 flex-col md:flex-none md:w-[330px] md:border-r md:border-line xl:w-[352px]",
-          selectedId ? "hidden md:flex" : "flex",
-        )}
-        aria-label="Notes"
-      >
-        <NoteList
+      {!expanded && (
+        <Sidebar
+          open={sidebarOpen}
+          onClose={() => setSidebarOpen(false)}
+          user={user}
           view={view}
           activeTag={activeTag}
-          sort={sort}
-          onSortChange={changeSort}
-          q={searchValue}
-          onQChange={setQ}
-          onClearSearch={clearSearch}
-          onShowAll={() => changeView("all")}
-          notes={notes}
-          isLoading={notesQuery.isLoading && !notesQuery.data}
-          isError={notesQuery.isError}
-          errorMessage={notesQuery.error instanceof Error ? notesQuery.error.message : undefined}
-          onRetry={() => void notesQuery.refetch()}
-          selectedId={selectedId}
-          onSelect={selectNote}
-          onPrefetch={prefetchNote}
-          onNew={() => void handleNewNote()}
+          tags={tags}
+          onSelectView={changeView}
+          onSelectTag={chooseTag}
+          onNewNote={() => void handleNewNote()}
           creating={creating}
-          searchInputRef={searchInputRef}
-          onOpenSidebar={() => setSidebarOpen(true)}
-          onTrashRequest={requestTrash}
-          onRestoreRequest={(note) => void handleRestore(note)}
-          onDeleteForeverRequest={requestDeleteForever}
-          onImport={openImportPicker}
-          onExportAll={() => void handleExportAll()}
-          exportingAll={exportingAll}
+          onOpenShortcuts={() => {
+            setSidebarOpen(false);
+            setShortcutsOpen(true);
+          }}
+          onLogout={() => void handleLogout()}
+          onDeleteAccount={() => setAccountDialogOpen(true)}
         />
-      </section>
+      )}
+
+      {!expanded && (
+        <section
+          className={cn(
+            "flex min-h-0 min-w-0 flex-1 flex-col md:flex-none md:w-[330px] md:border-r md:border-line xl:w-[352px]",
+            selectedId ? "hidden md:flex" : "flex",
+          )}
+          aria-label="Notes"
+        >
+          <NoteList
+            view={view}
+            activeTag={activeTag}
+            sort={sort}
+            onSortChange={changeSort}
+            q={searchValue}
+            onQChange={setQ}
+            onClearSearch={clearSearch}
+            onShowAll={() => changeView("all")}
+            notes={notes}
+            isLoading={notesQuery.isLoading && !notesQuery.data}
+            isError={notesQuery.isError}
+            errorMessage={notesQuery.error instanceof Error ? notesQuery.error.message : undefined}
+            onRetry={() => void notesQuery.refetch()}
+            selectedId={selectedId}
+            onSelect={selectNote}
+            onPrefetch={prefetchNote}
+            onNew={() => void handleNewNote()}
+            creating={creating}
+            searchInputRef={searchInputRef}
+            onOpenSidebar={() => setSidebarOpen(true)}
+            onTrashRequest={requestTrash}
+            onRestoreRequest={(note) => void handleRestore(note)}
+            onDeleteForeverRequest={requestDeleteForever}
+            onImport={openImportPicker}
+            onExportAll={() => void handleExportAll()}
+            exportingAll={exportingAll}
+          />
+        </section>
+      )}
 
       <section
         className={cn("min-h-0 min-w-0 flex-1 flex-col", selectedId ? "flex" : "hidden md:flex")}
@@ -823,6 +862,8 @@ function Notebook({
             onExport={(note) => void handleExport(note)}
             exporting={exportingId === selectedId}
             onMissing={handleMissingNote}
+            expanded={expanded}
+            onToggleExpanded={toggleExpanded}
           />
         ) : (
           <EmptyEditor onNew={() => void handleNewNote()} creating={creating} />

@@ -15,6 +15,8 @@ import {
   Check,
   Download,
   LoaderCircle,
+  Maximize2,
+  Minimize2,
   Pen,
   PenLine,
   Pin,
@@ -151,6 +153,8 @@ interface NoteEditorProps {
   onExport: (note: Note) => void;
   exporting: boolean;
   onMissing: () => void;
+  expanded: boolean;
+  onToggleExpanded: () => void;
 }
 
 export function NoteEditor({
@@ -163,6 +167,8 @@ export function NoteEditor({
   onExport,
   exporting,
   onMissing,
+  expanded,
+  onToggleExpanded,
 }: NoteEditorProps) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -185,6 +191,11 @@ export function NoteEditor({
   const [recovery, setRecovery] = useState<RecoveryDraft | null>(null);
   const [syncVersion, setSyncVersion] = useState(0);
   const [downloadingDrawing, setDownloadingDrawing] = useState(false);
+  // Expanded notes hide the side panels and get a wider reading column.
+  const contentColumn = cn(
+    "mx-auto w-full px-5 py-7 md:px-10 md:py-9",
+    expanded ? "max-w-[1040px]" : "max-w-[820px]",
+  );
 
   const draftRef = useRef<Draft>({ title: "", tagsInput: "", contentHtml: "", drawing: null });
   const dirtyRef = useRef<Set<DraftField>>(new Set());
@@ -708,7 +719,7 @@ export function NoteEditor({
         </div>
 
         <div className="nv-scroll flex-1 overflow-y-auto">
-          <div className="mx-auto w-full max-w-[820px] px-5 py-7 md:px-10 md:py-9">
+          <div className={contentColumn}>
             <div className="mb-6 flex items-start gap-2.5 rounded-xl border border-warn/30 bg-warn-soft px-4 py-3 text-[13px] text-ink">
               <AlertTriangle size={15} className="mt-0.5 flex-none text-warn" />
               <span>
@@ -804,6 +815,22 @@ export function NoteEditor({
 
           <button
             type="button"
+            title={expanded ? "Exit expanded view (Esc)" : "Expand note (Ctrl/⌘ ⇧ E)"}
+            aria-label={expanded ? "Exit expanded view" : "Expand note"}
+            aria-pressed={expanded}
+            onClick={onToggleExpanded}
+            className={cn(
+              "hidden h-8 w-8 items-center justify-center rounded-lg transition-colors md:inline-flex",
+              expanded
+                ? "bg-accent-soft text-accent"
+                : "text-ink-2 hover:bg-surface-2 hover:text-ink",
+            )}
+          >
+            {expanded ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+          </button>
+
+          <button
+            type="button"
             title={note.pinned ? "Unpin note" : "Pin note"}
             aria-label={note.pinned ? "Unpin note" : "Pin note"}
             aria-pressed={note.pinned}
@@ -841,7 +868,7 @@ export function NoteEditor({
       </div>
 
       <div className="nv-scroll flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-[820px] px-5 py-7 md:px-10 md:py-9">
+        <div className={contentColumn}>
           {recovery && (
             <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-accent/25 bg-accent-soft px-4 py-3">
               <p className="text-[12.5px] text-ink">
