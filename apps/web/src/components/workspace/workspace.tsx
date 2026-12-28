@@ -780,7 +780,7 @@ function Notebook({
       )}
       {sidebarOpen && !expanded && (
         <div
-          className="fixed inset-0 z-30 bg-[var(--overlay)] lg:hidden"
+          className="nv-fade fixed inset-0 z-30 bg-[var(--overlay)] lg:hidden"
           onClick={() => setSidebarOpen(false)}
           aria-hidden
         />
@@ -809,7 +809,7 @@ function Notebook({
       <section
         className={cn(
           "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden border-line bg-bg transition-[width,opacity,border-color] duration-300 ease-out md:flex-none md:border-r",
-          selectedId ? "hidden md:flex" : "flex",
+          selectedId ? "hidden md:flex" : "flex nv-pane-enter-left",
           expanded
             ? "md:w-0 md:border-r-0 md:pointer-events-none md:opacity-0"
             : "md:w-[330px] xl:w-[352px]",
@@ -851,7 +851,10 @@ function Notebook({
       </section>
 
       <section
-        className={cn("min-h-0 min-w-0 flex-1 flex-col", selectedId ? "flex" : "hidden md:flex")}
+        className={cn(
+          "min-h-0 min-w-0 flex-1 flex-col",
+          selectedId ? "flex nv-pane-enter-right" : "hidden md:flex",
+        )}
         aria-label="Editor"
       >
         {selectedId ? (

@@ -114,7 +114,7 @@ export function CommandPalette({ open, onClose, actions, onSelectNote }: Command
         role="dialog"
         aria-modal="true"
         aria-label="Command palette"
-        className="w-full max-w-[580px] overflow-hidden rounded-2xl border border-line-2 bg-surface shadow-[var(--shadow-float)]"
+        className="nv-pop w-full max-w-[580px] overflow-hidden rounded-2xl border border-line-2 bg-surface shadow-[var(--shadow-float)]"
       >
         <div className="flex items-center gap-2.5 border-b border-line px-4 py-3">
           <Search size={16} className="flex-none text-ink-3" />

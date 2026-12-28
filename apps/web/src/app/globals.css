@@ -291,6 +291,96 @@
   animation: nv-toast-in 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+/* Menus, popovers and compact reveals */
+@keyframes nv-pop {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes nv-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes nv-list-swap {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.nv-pop {
+  animation: nv-pop 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.nv-reveal {
+  animation: nv-reveal 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* No fill-mode here: leaves no lingering transform on scroll/editor containers */
+.nv-list-swap {
+  animation: nv-list-swap 0.18s ease-out;
+}
+
+/* Mobile pane transitions: list -> editor slides in from the right, back slides from the left */
+@keyframes nv-pane-right {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes nv-pane-left {
+  from {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@media (max-width: 767px) {
+  .nv-pane-enter-right {
+    animation: nv-pane-right 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .nv-pane-enter-left {
+    animation: nv-pane-left 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nv-pane-enter-right,
+  .nv-pane-enter-left,
+  .nv-list-swap,
+  .nv-pop,
+  .nv-reveal {
+    animation: none !important;
+  }
+}
+
 .nv-spin {
   animation: nv-spin 0.9s linear infinite;
 }

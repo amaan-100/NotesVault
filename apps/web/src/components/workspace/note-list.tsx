@@ -214,7 +214,10 @@ export function NoteList({
         )}
       </div>
 
-      <div className="nv-scroll min-h-0 flex-1 overflow-y-auto">
+      <div
+        key={`${view}:${activeTag ?? ""}:${sort}`}
+        className="nv-scroll nv-list-swap min-h-0 flex-1 overflow-y-auto"
+      >
         {isLoading ? (
           <div className="space-y-1 p-2" aria-hidden>
             {[0, 1, 2, 3].map((i) => (

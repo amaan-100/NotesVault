@@ -114,7 +114,7 @@ export function DeleteAccountDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="nv-scroll max-h-[calc(100svh-2rem)] w-full max-w-[480px] overflow-y-auto rounded-2xl border border-line bg-surface p-6 shadow-[var(--shadow-float)]"
+        className="nv-pop nv-scroll max-h-[calc(100svh-2rem)] w-full max-w-[480px] overflow-y-auto rounded-2xl border border-line bg-surface p-6 shadow-[var(--shadow-float)]"
       >
         {deletion ? (
           <div>

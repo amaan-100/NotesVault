@@ -995,7 +995,7 @@ export function NoteEditor({
             <span>Version {note.version}</span>
           </div>
 
-          <div className="mt-7">
+          <div key={mode} className="nv-list-swap mt-7">
             {mode === "text" ? (
               <TextEditor
                 key={`text-${noteId}`}
@@ -1072,7 +1072,7 @@ export function NoteEditor({
                   }
                 }}
                 placeholder="Add tags, separated by commas"
-                className="mt-2.5 h-10 w-full rounded-lg border border-line bg-surface px-3 text-[14px] text-ink outline-none transition-[border-color,box-shadow] placeholder:text-ink-3/60 focus:border-accent focus:ring-[3px] focus:ring-accent/15"
+                className="nv-reveal mt-2.5 h-10 w-full rounded-lg border border-line bg-surface px-3 text-[14px] text-ink outline-none transition-[border-color,box-shadow] placeholder:text-ink-3/60 focus:border-accent focus:ring-[3px] focus:ring-accent/15"
               />
             )}
           </div>

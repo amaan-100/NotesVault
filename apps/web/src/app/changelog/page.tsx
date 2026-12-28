@@ -17,6 +17,7 @@ const RELEASES = [
       "Formatting toolbar adapts to the space: Bold, Italic, Underline and a More menu when narrow, the full toolbar when wide",
       "Tags stay in a compact row with an Add tags / Edit button instead of a full input at the bottom",
       "Tighter mobile spacing and touch targets; command palette and shortcuts sheet include the expanded view",
+      "Smooth motion when moving between the notes list and a note on phones, switching views, opening menus and dialogs, and revealing the tag input — all skipped for reduced-motion settings",
     ],
   },
   {

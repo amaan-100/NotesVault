@@ -56,7 +56,7 @@ export function ConfirmDialog({
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={descId}
-        className="w-full max-w-[400px] rounded-2xl border border-line bg-surface p-6 shadow-[var(--shadow-float)]"
+        className="nv-pop w-full max-w-[400px] rounded-2xl border border-line bg-surface p-6 shadow-[var(--shadow-float)]"
       >
         <h2
           id={titleId}

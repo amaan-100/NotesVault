@@ -45,7 +45,7 @@
 - **Expand the note** — smoothly hide the sidebar and notes list for a focused, wider writing and drawing canvas with the expand button in the note header or `⌘/Ctrl ⇧ E`; press `Esc` to return.
 - **Fast in and out** — command palette (`⌘/Ctrl K`), `N` for a new note, `/` for search, `⌘/Ctrl S` to save, `⌘/Ctrl ⇧ E` to expand or exit the note, `?` for shortcuts.
 - **Real accounts** — email & password plus Google sign-in through **Neon Auth** (managed Better Auth). Session cookies stay first-party behind the Vercel origin.
-- **Made for phones too** — light, dark or system theme with no flash, and a responsive layout with a sidebar drawer and single-pane navigation.
+- **Made for phones too** — light, dark or system theme with no flash, a responsive layout with a drawer and single-pane note transitions that slide in and out, and motion that respects reduced-motion settings.
 
 ## Screenshots
 

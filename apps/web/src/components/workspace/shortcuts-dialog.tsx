@@ -63,7 +63,7 @@ export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () 
         role="dialog"
         aria-modal="true"
         aria-labelledby="shortcuts-title"
-        className="nv-scroll max-h-[86svh] w-full max-w-[560px] overflow-y-auto rounded-2xl border border-line bg-surface p-6 shadow-[var(--shadow-float)]"
+        className="nv-pop nv-scroll max-h-[86svh] w-full max-w-[560px] overflow-y-auto rounded-2xl border border-line bg-surface p-6 shadow-[var(--shadow-float)]"
       >
         <div className="flex items-start justify-between gap-4">
           <div>

@@ -497,7 +497,7 @@ export function TextEditor({ initialHtml, syncVersion, onChange }: TextEditorPro
             <div
               role="menu"
               aria-label="Formatting options"
-              className="absolute top-full left-0 z-30 mt-1.5 w-[min(340px,calc(100vw-2rem))] rounded-xl border border-line bg-surface p-2 shadow-[var(--shadow-float)]"
+              className="nv-pop absolute top-full left-0 z-30 mt-1.5 w-[min(340px,calc(100vw-2rem))] origin-top-left rounded-xl border border-line bg-surface p-2 shadow-[var(--shadow-float)]"
             >
               {menuGroups.map((group, index) => {
                 const items = group.items.filter((item) => !quickIds.has(item.id));
@@ -556,7 +556,7 @@ export function TextEditor({ initialHtml, syncVersion, onChange }: TextEditorPro
         >
           <form
             onSubmit={applyLink}
-            className="w-full max-w-[380px] rounded-2xl border border-line bg-surface p-5 shadow-[var(--shadow-float)]"
+            className="nv-pop w-full max-w-[380px] rounded-2xl border border-line bg-surface p-5 shadow-[var(--shadow-float)]"
             role="dialog"
             aria-modal="true"
             aria-label="Add a link"
