@@ -26,6 +26,9 @@ import {
 import { TagPill } from "@/components/ui/tag-pill";
 import { cn, formatRelativeTime } from "@/lib/utils";
 
+/** Below this many trashed notes, Trash stays search-free. */
+const TRASH_SEARCH_MIN = 8;
+
 interface NoteListProps {
   view: NoteView;
   activeTag: string | null;
@@ -36,6 +39,8 @@ interface NoteListProps {
   onClearSearch: () => void;
   onShowAll: () => void;
   notes: NoteSummary[];
+  /** Number of notes currently in Trash, or null while the list is still loading. */
+  trashCount: number | null;
   isLoading: boolean;
   isError: boolean;
   errorMessage?: string;
@@ -65,6 +70,7 @@ export function NoteList({
   onClearSearch,
   onShowAll,
   notes,
+  trashCount,
   isLoading,
   isError,
   errorMessage,
@@ -92,6 +98,9 @@ export function NoteList({
         ? "Pinned"
         : "All notes";
   const searchLabel = isTrash ? "Search trash" : "Search notes";
+  // Trash is usually small, so keep it uncluttered until enough deleted notes justify search.
+  const showSearch =
+    !isTrash || q.length > 0 || (trashCount !== null && trashCount >= TRASH_SEARCH_MIN);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -151,59 +160,63 @@ export function NoteList({
           </button>
         </div>
 
-        <div className="mt-3 flex items-center gap-2">
-          <div className="relative min-w-0 flex-1">
-            <Search
-              size={14}
-              className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3"
-            />
-            <input
-              ref={searchInputRef}
-              type="text"
-              value={q}
-              onChange={(e) => onQChange(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") {
-                  if (q) onClearSearch();
-                  else e.currentTarget.blur();
-                }
-              }}
-              placeholder={`${searchLabel}…`}
-              aria-label={searchLabel}
-              className="h-9 w-full rounded-lg border border-line-2 bg-surface pr-8 pl-8 text-[13px] text-ink outline-none transition-[border-color,box-shadow] placeholder:text-ink-3/70 focus:border-accent focus:ring-[3px] focus:ring-accent/15"
-            />
-            {q && (
-              <button
-                type="button"
-                onClick={onClearSearch}
-                aria-label="Clear search"
-                className="absolute top-1/2 right-1.5 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink"
-              >
-                <X size={13} />
-              </button>
+        {(!isTrash || showSearch) && (
+          <div className="mt-3 flex items-center gap-2">
+            {showSearch && (
+              <div className="relative min-w-0 flex-1">
+                <Search
+                  size={14}
+                  className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3"
+                />
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  value={q}
+                  onChange={(e) => onQChange(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") {
+                      if (q) onClearSearch();
+                      else e.currentTarget.blur();
+                    }
+                  }}
+                  placeholder={`${searchLabel}…`}
+                  aria-label={searchLabel}
+                  className="h-9 w-full rounded-lg border border-line-2 bg-surface pr-8 pl-8 text-[13px] text-ink outline-none transition-[border-color,box-shadow] placeholder:text-ink-3/70 focus:border-accent focus:ring-[3px] focus:ring-accent/15"
+                />
+                {q && (
+                  <button
+                    type="button"
+                    onClick={onClearSearch}
+                    aria-label="Clear search"
+                    className="absolute top-1/2 right-1.5 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink"
+                  >
+                    <X size={13} />
+                  </button>
+                )}
+              </div>
+            )}
+            {!isTrash && (
+              <div className="relative flex-none">
+                <select
+                  value={sort}
+                  onChange={(e) => onSortChange(e.target.value as NoteSort)}
+                  aria-label="Sort notes"
+                  className="h-9 appearance-none rounded-lg border border-line-2 bg-surface pr-7 pl-2.5 text-[12px] font-medium text-ink-2 outline-none focus:border-accent"
+                >
+                  {NOTE_SORTS.map((s) => (
+                    <option key={s} value={s}>
+                      {SORT_LABELS[s]}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  size={13}
+                  className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-ink-3"
+                />
+              </div>
             )}
           </div>
-          {!isTrash && (
-            <div className="relative flex-none">
-              <select
-                value={sort}
-                onChange={(e) => onSortChange(e.target.value as NoteSort)}
-                aria-label="Sort notes"
-                className="h-9 appearance-none rounded-lg border border-line-2 bg-surface pr-7 pl-2.5 text-[12px] font-medium text-ink-2 outline-none focus:border-accent"
-              >
-                {NOTE_SORTS.map((s) => (
-                  <option key={s} value={s}>
-                    {SORT_LABELS[s]}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown
-                size={13}
-                className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-ink-3"
-              />
-            </div>
-          )}
-        </div>
+        )}
 
         {isTrash && (
           <p className="mt-2.5 text-[11.5px] leading-snug text-ink-3">

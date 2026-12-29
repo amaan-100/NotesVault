@@ -246,6 +246,11 @@ function Notebook({
   });
 
   const notes = notesQuery.data?.notes ?? [];
+  // Only trust a settled Trash list so its search field never flashes while switching views.
+  const trashCount =
+    view === "trash" && !notesQuery.isPlaceholderData && !notesQuery.isLoading
+      ? notes.length
+      : null;
   const tags = tagsQuery.data?.tags ?? [];
   const deletion = deletionQuery.data?.deletion ?? null;
 
@@ -274,6 +279,7 @@ function Notebook({
     setView(next);
     setActiveTag(null);
     setSelectedId(null);
+    clearSearch();
     writeUrl(next, null, null);
     setSidebarOpen(false);
   }
@@ -829,6 +835,7 @@ function Notebook({
             onClearSearch={clearSearch}
             onShowAll={() => changeView("all")}
             notes={notes}
+            trashCount={trashCount}
             isLoading={notesQuery.isLoading && !notesQuery.data}
             isError={notesQuery.isError}
             errorMessage={notesQuery.error instanceof Error ? notesQuery.error.message : undefined}
