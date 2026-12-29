@@ -8,6 +8,17 @@ export const metadata: Metadata = {
 
 const RELEASES = [
   {
+    version: "1.5",
+    date: "December 2026",
+    title: "A way back into your notebook",
+    changes: [
+      "Forgot password? on the login page sends a one-hour reset link to your email through Neon Auth",
+      "Reset page with new-password and confirm fields, password requirements, and clear states for expired or already-used links",
+      "Trash stays search-free until it holds six or more deleted notes; every other list keeps its search box",
+      "Switching views clears the active search so a filter never carries over by surprise",
+    ],
+  },
+  {
     version: "1.4",
     date: "December 2026",
     title: "A cleaner drawing palette",

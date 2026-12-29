@@ -44,7 +44,7 @@
 - **Leave cleanly** — delete your account and all data from the sidebar. NotesVault prompts you to download everything first, then schedules deletion with a 7-day grace period you can cancel any time before it ends.
 - **Expand the note** — smoothly hide the sidebar and notes list for a focused, wider writing and drawing canvas with the expand button in the note header or `⌘/Ctrl ⇧ E`; press `Esc` to return.
 - **Fast in and out** — command palette (`⌘/Ctrl K`), `N` for a new note, `/` for search, `⌘/Ctrl S` to save, `⌘/Ctrl ⇧ E` to expand or exit the note, `?` for shortcuts.
-- **Real accounts** — email & password plus Google sign-in through **Neon Auth** (managed Better Auth). Session cookies stay first-party behind the Vercel origin.
+- **Real accounts** — email & password plus Google sign-in through **Neon Auth** (managed Better Auth), with a self-serve “Forgot password?” link that emails a one-hour reset link. Session cookies stay first-party behind the Vercel origin.
 - **Made for phones too** — light, dark or system theme with no flash, a responsive layout with a drawer and single-pane note transitions that slide in and out, and motion that respects reduced-motion settings.
 
 ## Screenshots

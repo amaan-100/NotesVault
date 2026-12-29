@@ -11,7 +11,7 @@ import { authClient, authErrorMessage } from "@/lib/auth-client";
 import { setSignedInHint } from "@/lib/session-hint";
 import { cn } from "@/lib/utils";
 
-const inputClass =
+export const inputClass =
   "h-11 w-full rounded-[10px] border border-line-2 bg-surface px-3.5 text-[15px] text-ink outline-none transition-[border-color,box-shadow] placeholder:text-ink-3/70 focus:border-accent focus:ring-[3px] focus:ring-accent/15 aria-[invalid=true]:border-danger";
 
 function GitHubMark() {
@@ -45,7 +45,7 @@ function GoogleMark() {
   );
 }
 
-function ErrorNote({ message }: { message: string }) {
+export function ErrorNote({ message }: { message: string }) {
   return (
     <div
       role="alert"
@@ -160,9 +160,16 @@ export function LoginForm() {
   useEffect(() => {
     try {
       const params = new URLSearchParams(window.location.search);
+      let nextNotice = "";
       if (params.get("deleted") === "1") {
-        setNotice("Your account and all of your data have been permanently deleted.");
+        nextNotice = "Your account and all of your data have been permanently deleted.";
         params.delete("deleted");
+      } else if (params.get("reset") === "1") {
+        nextNotice = "Your password has been updated. Log in with your new password.";
+        params.delete("reset");
+      }
+      if (nextNotice) {
+        setNotice(nextNotice);
         const qs = params.toString();
         window.history.replaceState(null, "", `${window.location.pathname}${qs ? `?${qs}` : ""}`);
       }
@@ -237,9 +244,17 @@ export function LoginForm() {
             />
           </div>
           <div>
-            <label htmlFor={passwordId} className="mb-1.5 block text-[13px] font-medium text-ink">
-              Password
-            </label>
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <label htmlFor={passwordId} className="block text-[13px] font-medium text-ink">
+                Password
+              </label>
+              <Link
+                href="/forgot-password"
+                className="text-[12.5px] font-medium text-accent underline-offset-4 hover:underline"
+              >
+                Forgot password?
+              </Link>
+            </div>
             <div className="relative">
               <input
                 id={passwordId}

@@ -24,6 +24,10 @@ export function authErrorMessage(error: unknown, fallback: string): string {
     case "over_request_rate_limit":
     case "over_email_send_rate_limit":
       return "Too many attempts. Wait a minute and try again.";
+    case "bad_jwt":
+    case "INVALID_TOKEN":
+    case "invalid_token":
+      return "This reset link is invalid or has expired. Request a new one.";
     default:
       return error.message || fallback;
   }
