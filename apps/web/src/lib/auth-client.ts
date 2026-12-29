@@ -12,6 +12,12 @@ export function authErrorMessage(error: unknown, fallback: string): string {
   switch (error.code) {
     case "invalid_credentials":
       return "Invalid email or password.";
+    case "invalid_password":
+    case "INVALID_PASSWORD":
+      return "Current password is incorrect.";
+    case "credential_account_not_found":
+    case "CREDENTIAL_ACCOUNT_NOT_FOUND":
+      return "This account uses Google sign-in and has no password to change.";
     case "user_already_exists":
     case "email_exists":
       return "That email is already registered. Try logging in instead.";

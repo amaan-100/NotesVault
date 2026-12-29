@@ -17,6 +17,7 @@ const nextConfig: NextConfig = {
       "/api/tags",
       "/api/account",
       "/api/account/:path*",
+      "/api/profile",
     ];
     return proxied.map((source) => ({
       source,

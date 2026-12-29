@@ -1,6 +1,6 @@
 import { eq, lte, sql } from "drizzle-orm";
 import { db } from "../db/client";
-import { accountDeletions, notes } from "../db/schema";
+import { accountDeletions, notes, userProfiles } from "../db/schema";
 
 const SWEEP_INTERVAL_MS = 60_000;
 let lastSweepAt = 0;
@@ -35,6 +35,7 @@ export async function purgeAccountData(userId: string): Promise<void> {
     const email = userRows.rows[0]?.email ?? null;
 
     await tx.delete(notes).where(eq(notes.userId, userId));
+    await tx.delete(userProfiles).where(eq(userProfiles.userId, userId));
 
     await tx.execute(sql`DELETE FROM neon_auth.session WHERE "userId"::text = ${userId}`);
     await tx.execute(sql`DELETE FROM neon_auth.account WHERE "userId"::text = ${userId}`);

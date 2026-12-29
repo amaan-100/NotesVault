@@ -24,6 +24,7 @@ import {
   Sun,
   Trash2,
   Upload,
+  UserRound,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -37,7 +38,7 @@ import {
   scheduleAccountDeletion,
 } from "@/lib/account-api";
 import { authClient } from "@/lib/auth-client";
-import { drawingToPngBlob } from "@/lib/drawing-export";
+import { backupSummary, exportAllNotes } from "@/lib/backup-export";
 import { clearAllLocalDrafts } from "@/lib/local-drafts";
 import {
   createNote,
@@ -59,6 +60,7 @@ import {
   syncNoteIntoCaches,
   updateSummaryInListCaches,
 } from "@/lib/notes-cache";
+import { fetchProfile } from "@/lib/profile-api";
 import { getSession } from "@/lib/session";
 import { setSignedInHint } from "@/lib/session-hint";
 import { useTheme } from "@/lib/theme";
@@ -248,6 +250,14 @@ function Notebook({
     retry: 0,
   });
 
+  const profileQuery = useQuery({
+    queryKey: ["profile"],
+    queryFn: ({ signal }) => fetchProfile(signal),
+    staleTime: 30_000,
+    retry: 0,
+  });
+  const avatar = profileQuery.data?.profile.avatar ?? "initials";
+
   const notes = notesQuery.data?.notes ?? [];
   // Every list keeps its search box, except Trash: it only reveals search once the settled list
   // is long enough to need it, or while a query is still active so it can always be cleared.
@@ -432,50 +442,12 @@ function Notebook({
     if (exportingAll) return;
     setExportingAll(true);
     try {
-      const list = await fetchNotes({ view: "all", sort: "newest" });
-      if (list.notes.length === 0) {
+      const result = await exportAllNotes();
+      if (result.notes === 0) {
         toast("There are no notes to export yet.", "info");
         return;
       }
-      // Load the zip library only when someone actually exports the whole notebook
-      const { default: JSZip } = await import("jszip");
-      const zip = new JSZip();
-      const used = new Map<string, number>();
-      let drawingCount = 0;
-      for (let i = 0; i < list.notes.length; i += 4) {
-        const batch = list.notes.slice(i, i + 4);
-        const parts = await Promise.all(
-          batch.map(async (n) => {
-            const markdown = await fetchNoteMarkdown(n.id);
-            const drawing = n.hasDrawing ? ((await fetchNote(n.id)).note.drawing ?? null) : null;
-            return { note: n, markdown, drawing };
-          }),
-        );
-        for (const { note, markdown, drawing } of parts) {
-          const base = safeFilename(note.title, "note");
-          const count = used.get(base) ?? 0;
-          used.set(base, count + 1);
-          const name = count > 0 ? `${base}-${count + 1}` : base;
-          zip.file(`${name}.md`, markdown);
-          if (drawing && drawing.strokes.length > 0) {
-            try {
-              const png = await drawingToPngBlob(drawing);
-              zip.file(`drawings/${name}.png`, png);
-              zip.file(`drawings/${name}.json`, JSON.stringify(drawing));
-              drawingCount += 1;
-            } catch {
-              // Keep exporting the rest even if one drawing fails to render
-            }
-          }
-        }
-      }
-      const blob = await zip.generateAsync({ type: "blob" });
-      downloadFile("notesvault-export.zip", blob, "application/zip");
-      toast(
-        `Exported ${list.notes.length} note${list.notes.length === 1 ? "" : "s"}${
-          drawingCount > 0 ? ` · ${drawingCount} drawing${drawingCount === 1 ? "" : "s"}` : ""
-        }`,
-      );
+      toast(backupSummary(result));
     } catch (error) {
       toast(error instanceof Error ? error.message : "Couldn't export all notes.", "err");
     } finally {
@@ -719,6 +691,16 @@ function Notebook({
       run: () => setShortcutsOpen(true),
     },
     {
+      id: "account-settings",
+      label: "Account settings",
+      keywords: "profile avatar picture name password delete",
+      icon: <UserRound size={14} />,
+      run: () => {
+        setPaletteOpen(false);
+        router.push("/account");
+      },
+    },
+    {
       id: "account-deletion",
       label: "Delete account & data…",
       keywords: "remove erase gdpr close export backup",
@@ -814,6 +796,7 @@ function Notebook({
         collapsed={expanded}
         onClose={() => setSidebarOpen(false)}
         user={user}
+        avatar={avatar}
         view={view}
         activeTag={activeTag}
         tags={tags}
@@ -826,7 +809,6 @@ function Notebook({
           setShortcutsOpen(true);
         }}
         onLogout={() => void handleLogout()}
-        onDeleteAccount={() => setAccountDialogOpen(true)}
       />
 
       <section

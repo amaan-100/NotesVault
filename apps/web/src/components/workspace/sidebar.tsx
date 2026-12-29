@@ -1,6 +1,12 @@
 "use client";
 
-import type { NoteView, TagCount, Theme, UserDTO } from "@notesvault/shared";
+import type {
+  NoteView,
+  ProfileAvatar as ProfileAvatarId,
+  TagCount,
+  Theme,
+  UserDTO,
+} from "@notesvault/shared";
 import {
   FileText,
   Keyboard,
@@ -10,20 +16,24 @@ import {
   Moon,
   Pin,
   Plus,
+  Settings,
   Sun,
   Tag,
   Trash2,
   X,
 } from "lucide-react";
+import Link from "next/link";
 import { Kbd, useModKey } from "@/components/ui/kbd";
 import { Logo } from "@/components/ui/logo";
+import { ProfileAvatar } from "@/components/ui/profile-avatar";
 import { useTheme } from "@/lib/theme";
-import { cn, initials } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 
 interface SidebarProps {
   open: boolean;
   onClose: () => void;
   user: UserDTO;
+  avatar: ProfileAvatarId;
   view: NoteView;
   activeTag: string | null;
   tags: TagCount[];
@@ -33,7 +43,6 @@ interface SidebarProps {
   creating: boolean;
   onOpenShortcuts: () => void;
   onLogout: () => void;
-  onDeleteAccount: () => void;
   /** Desktop only: collapse the sidebar smoothly while an expanded note is open. */
   collapsed?: boolean;
 }
@@ -54,6 +63,7 @@ export function Sidebar({
   open,
   onClose,
   user,
+  avatar,
   view,
   activeTag,
   tags,
@@ -63,7 +73,6 @@ export function Sidebar({
   creating,
   onOpenShortcuts,
   onLogout,
-  onDeleteAccount,
   collapsed = false,
 }: SidebarProps) {
   const { theme, setTheme } = useTheme();
@@ -198,19 +207,16 @@ export function Sidebar({
             <Kbd>?</Kbd>
           </button>
 
-          <button
-            type="button"
-            onClick={onDeleteAccount}
-            className="flex h-8 w-full items-center gap-2 rounded-lg px-2.5 text-[12.5px] text-ink-3 transition-colors hover:bg-danger-soft hover:text-danger"
+          <Link
+            href="/account"
+            className="flex h-8 w-full items-center gap-2 rounded-lg px-2.5 text-[12.5px] text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink"
           >
-            <Trash2 size={14} />
-            <span className="flex-1 text-left">Delete account…</span>
-          </button>
+            <Settings size={14} />
+            <span className="flex-1 text-left">Account settings</span>
+          </Link>
 
           <div className="mt-2 flex items-center gap-2.5 rounded-xl border border-line bg-surface px-2.5 py-2">
-            <span className="flex h-8 w-8 flex-none items-center justify-center rounded-lg bg-accent-soft text-[11px] font-semibold text-accent">
-              {initials(user.name)}
-            </span>
+            <ProfileAvatar avatar={avatar} name={user.name} size="sm" />
             <div className="min-w-0 flex-1">
               <p className="truncate text-[12.5px] leading-tight font-medium text-ink">
                 {user.name}

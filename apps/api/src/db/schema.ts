@@ -62,3 +62,15 @@ export const accountDeletions = pgTable("account_deletions", {
 });
 
 export type AccountDeletionRow = typeof accountDeletions.$inferSelect;
+
+// ── User profiles ─────────────────────────────────────────────────────────
+// Lightweight app-level preferences kept outside Neon Auth, such as the chosen
+// preset avatar. No row means the default ("initials").
+
+export const userProfiles = pgTable("user_profiles", {
+  userId: text("user_id").primaryKey(),
+  avatar: text("avatar").notNull().default("initials"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export type UserProfileRow = typeof userProfiles.$inferSelect;

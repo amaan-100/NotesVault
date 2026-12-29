@@ -2,7 +2,7 @@ import { eq, sql } from "drizzle-orm";
 import { afterAll, describe, expect, it } from "vitest";
 import { app } from "../src/app";
 import { db, pool } from "../src/db/client";
-import { notes } from "../src/db/schema";
+import { notes, userProfiles } from "../src/db/schema";
 import { env } from "../src/env";
 
 const AUTH_ORIGIN = env.NEON_AUTH_BASE_URL.replace(/\/$/, "");
@@ -49,6 +49,7 @@ describe.skipIf(!hasDb)("notes API (integration, real database + Neon Auth)", ()
   afterAll(async () => {
     if (authUserId) {
       await db.delete(notes).where(eq(notes.userId, authUserId));
+      await db.delete(userProfiles).where(eq(userProfiles.userId, authUserId));
       await db.execute(sql`delete from neon_auth.session where "userId" = ${authUserId}::uuid`);
       await db.execute(sql`delete from neon_auth.account where "userId" = ${authUserId}::uuid`);
       await db.execute(sql`delete from neon_auth."user" where id = ${authUserId}::uuid`);
@@ -251,6 +252,30 @@ describe.skipIf(!hasDb)("notes API (integration, real database + Neon Auth)", ()
     expect(gone.status).toBe(404);
   });
 
+  it("reads and updates the preset avatar profile", async () => {
+    const initial = await (await request("/api/profile")).json();
+    expect(initial.profile.avatar).toBe("initials");
+
+    const updated = await request("/api/profile", {
+      method: "PATCH",
+      body: JSON.stringify({ avatar: "quill" }),
+    });
+    expect(updated.status).toBe(200);
+    expect((await updated.json()).profile.avatar).toBe("quill");
+
+    const fetched = await (await request("/api/profile")).json();
+    expect(fetched.profile.avatar).toBe("quill");
+
+    const bad = await request("/api/profile", {
+      method: "PATCH",
+      body: JSON.stringify({ avatar: "dragon" }),
+    });
+    expect(bad.status).toBe(400);
+
+    const unauth = await app.request("/api/profile");
+    expect(unauth.status).toBe(401);
+  });
+
   it("schedules, shows and cancels account deletion", async () => {
     const schedule = await request("/api/account/deletion", {
       method: "POST",
@@ -317,6 +342,7 @@ describe.skipIf(!hasDb)("notes API (integration, real database + Neon Auth)", ()
       body: JSON.stringify({ confirm: "DELETE" }),
     });
     expect(schedule.status).toBe(200);
+    expect((await (await request("/api/profile")).json()).profile.avatar).toBe("quill");
 
     // Move the deadline into the past to simulate the grace period ending
     await db.execute(
@@ -332,6 +358,12 @@ describe.skipIf(!hasDb)("notes API (integration, real database + Neon Auth)", ()
       .from(notes)
       .where(eq(notes.userId, authUserId));
     expect(remainingNotes).toHaveLength(0);
+
+    const remainingProfiles = await db
+      .select({ userId: userProfiles.userId })
+      .from(userProfiles)
+      .where(eq(userProfiles.userId, authUserId));
+    expect(remainingProfiles).toHaveLength(0);
 
     const remainingUsers = await db.execute(
       sql`select id from neon_auth."user" where id::text = ${authUserId}`,

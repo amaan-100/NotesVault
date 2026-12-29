@@ -64,7 +64,8 @@ export async function api<T>(path: string, options: ApiOptions = {}): Promise<T>
     if (
       res.status === 401 &&
       typeof window !== "undefined" &&
-      window.location.pathname.startsWith("/app")
+      (window.location.pathname.startsWith("/app") ||
+        window.location.pathname.startsWith("/account"))
     ) {
       if (code === "ACCOUNT_DELETED") {
         clearAccountLocalData();

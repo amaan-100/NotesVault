@@ -41,7 +41,8 @@
 - **Never lose a thought** — debounced autosave with a visible status, optimistic concurrency (conflicts show a pick-a-version banner), a local draft backup for crashes/offline use, and keepalive flushes on tab hide.
 - **Keep it tidy** — pin notes, 30-day Trash with restore, compact tags with an Add tags / Edit button, Markdown import, single-note `.md` export and a zip export of the whole notebook, drawings included as PNG + JSON.
 - **Drawings leave too** — download any drawing as a PNG straight from Draw mode; the whole-notebook zip adds every drawing under `drawings/` as PNG and vector JSON.
-- **Leave cleanly** — delete your account and all data from the sidebar. NotesVault prompts you to download everything first, then schedules deletion with a 7-day grace period you can cancel any time before it ends.
+- **Make it yours** — open **Account settings** to pick one of ten ink-stamp profile pictures (or keep your initials), change your display name and password, and manage your data. Changing your password can sign out your other devices.
+- **Leave cleanly** — delete your account and all data from Account settings. NotesVault prompts you to download everything first, then schedules deletion with a 7-day grace period you can cancel any time before it ends.
 - **Expand the note** — smoothly hide the sidebar and notes list for a focused, wider writing and drawing canvas with the expand button in the note header or `⌘/Ctrl ⇧ E`; press `Esc` to return.
 - **Fast in and out** — command palette (`⌘/Ctrl K`), `N` for a new note, `/` for search, `⌘/Ctrl S` to save, `⌘/Ctrl ⇧ E` to expand or exit the note, `?` for shortcuts.
 - **Real accounts** — email & password plus Google sign-in through **Neon Auth** (managed Better Auth), with a self-serve “Forgot password?” link that emails a one-hour reset link. Session cookies stay first-party behind the Vercel origin.

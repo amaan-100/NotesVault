@@ -8,6 +8,16 @@ export const metadata: Metadata = {
 
 const RELEASES = [
   {
+    version: "1.6",
+    date: "December 2026",
+    title: "Your account, in one place",
+    changes: [
+      "New Account settings page at /account: choose from ten ink-stamp profile pictures or keep your initials",
+      "Change your display name and your password; changing a password can sign out your other devices",
+      "Download your backup and delete your account from Account settings, and your chosen avatar now shows in the sidebar",
+    ],
+  },
+  {
     version: "1.5",
     date: "December 2026",
     title: "A way back into your notebook",

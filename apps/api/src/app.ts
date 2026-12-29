@@ -11,6 +11,7 @@ import { purgeDueAccountDeletions } from "./lib/account-purge";
 import { AppError, errorBody } from "./lib/http";
 import { accountRoutes } from "./routes/account";
 import { notesRoutes } from "./routes/notes";
+import { profileRoutes } from "./routes/profile";
 import { tagsRoutes } from "./routes/tags";
 
 export const app = new Hono();
@@ -82,6 +83,7 @@ app.post("/api/maintenance/purge", async (c) => {
 
 app.route("/api/account", accountRoutes);
 app.route("/api/notes", notesRoutes);
+app.route("/api/profile", profileRoutes);
 app.route("/api/tags", tagsRoutes);
 
 app.notFound((c) => c.json(errorBody("NOT_FOUND", "Route not found"), 404));

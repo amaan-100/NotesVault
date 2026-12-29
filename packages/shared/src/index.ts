@@ -74,6 +74,55 @@ export type RegisterInput = z.infer<typeof registerSchema>;
 export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
 export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
 
+// ── Profile & account settings ──────────────────────────────────────────
+
+export const PROFILE_AVATARS = [
+  "initials",
+  "quill",
+  "ink",
+  "notebook",
+  "compass",
+  "plane",
+  "moon",
+  "leaf",
+  "mountain",
+  "coffee",
+  "spark",
+] as const;
+export type ProfileAvatar = (typeof PROFILE_AVATARS)[number];
+
+export const profileAvatarSchema = z.object({
+  avatar: z.enum(PROFILE_AVATARS),
+});
+export type ProfileAvatarInput = z.infer<typeof profileAvatarSchema>;
+
+export const profileNameSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, "Name is required")
+    .max(LIMITS.nameMax, `Name must be ${LIMITS.nameMax} characters or fewer`),
+});
+export type ProfileNameInput = z.infer<typeof profileNameSchema>;
+
+export const changePasswordSchema = z
+  .object({
+    currentPassword: z
+      .string()
+      .min(1, "Enter your current password")
+      .max(LIMITS.passwordMax, `Password must be ${LIMITS.passwordMax} characters or fewer`),
+    newPassword: z
+      .string()
+      .min(LIMITS.passwordMin, `Password must be at least ${LIMITS.passwordMin} characters`)
+      .max(LIMITS.passwordMax, `Password must be ${LIMITS.passwordMax} characters or fewer`),
+    confirmPassword: z.string().min(1, "Confirm your new password"),
+  })
+  .refine((data) => data.newPassword === data.confirmPassword, {
+    message: "Passwords do not match",
+    path: ["confirmPassword"],
+  });
+export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
+
 // ── Drawing (vector strokes, normalised 0..1 coordinates) ─────────────────
 
 export const DRAWING_TOOLS = ["pen", "pencil", "marker"] as const;
