@@ -78,11 +78,13 @@ export default function TermsPage() {
 
       <h2>Ending the agreement</h2>
       <p>
-        You can stop using NotesVault at any time. To remove your account and data, open{" "}
-        <strong className="font-medium text-ink">Delete account…</strong> in the sidebar: you can
-        download a copy first, and deletion is scheduled with a 7-day grace period that you can
-        cancel until it ends. We may end access if these terms are broken or if the service is
-        discontinued, with reasonable notice where possible.
+        You can stop using NotesVault at any time. To remove your account and data yourself, open{" "}
+        <strong className="font-medium text-ink">Account settings</strong> from the sidebar and
+        choose <strong className="font-medium text-ink">Delete account…</strong>: you can download a
+        copy of your notes and drawings first, and deletion is scheduled with a 7-day grace period
+        that you can cancel until it ends. No request to support is needed. We may end access if
+        these terms are broken or if the service is discontinued, with reasonable notice where
+        possible.
       </p>
 
       <h2>Liability</h2>
@@ -92,12 +94,11 @@ export default function TermsPage() {
         limits rights you have under mandatory consumer law.
       </p>
 
-      <h2>Changes and contact</h2>
+      <h2>Changes to these terms</h2>
       <p>
         These terms may be updated as the service changes; the date at the top will change with
-        them. Questions can go to the{" "}
-        <Link href="mailto:hello@notesvault.example">maintainer by email</Link>. You can also read
-        the <Link href="/privacy">privacy page</Link> for how data is handled.
+        them. You can read the <Link href="/privacy">privacy page</Link> for how data is handled and
+        how to remove your account and data from Account settings.
       </p>
     </ArticlePage>
   );

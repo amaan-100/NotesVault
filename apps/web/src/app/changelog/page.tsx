@@ -8,6 +8,18 @@ export const metadata: Metadata = {
 
 const RELEASES = [
   {
+    version: "1.8",
+    date: "December 2026",
+    title: "A sharper drawing toolkit",
+    changes: [
+      "Snapped shapes are grouped: select, move, resize, duplicate, reorder or delete them as one, and the whole-line eraser removes the whole shape",
+      "New Select tool with resize handles, Duplicate, Bring to front / Send to back and Delete (Del or Ctrl/⌘ D)",
+      "New Shapes tool to drag out rectangles, circles, polygons, stars, hearts, check marks, speech bubbles, brackets and single-stroke arrows; hold-to-snap also recognises pentagons, hexagons, hearts and check marks",
+      "Paper styles (blank, dot grid, ruled, squared), zoom and pan controls, pressure-reactive pencil and marker strokes, and a subtle “Snapped to…” notice",
+      "Snap preference is remembered per user; Terms, Privacy and About now describe self-serve account deletion with no contact email",
+    ],
+  },
+  {
     version: "1.7",
     date: "December 2026",
     title: "One notebook, password or Google",

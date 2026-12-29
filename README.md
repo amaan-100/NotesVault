@@ -34,7 +34,7 @@
 ## Highlights
 
 - **Write properly** — a TipTap editor with headings, bold/italic/underline/strike, inline code, code blocks, quotes, links, bullet and numbered lists, interactive checklists and an adaptive formatting toolbar (core marks + More menu when the pane is narrow, full toolbar when wide).
-- **Draw the thought** — pen, pencil and marker with pressure-tapered ink, a clean two-row palette (four quick colours, full palette and custom colour wheel in a picker, brush size, snap shapes), contextual eraser controls, undo/redo and vector strokes that stay sharp at any size.
+- **Draw the thought** — pen, pencil and marker with pressure-tapered ink, a clean two-row palette (quick colours, full palette and custom colour wheel in a picker, brush size, paper styles, snap shapes), a drag-out **Shapes** tool (rectangles, circles, polygons, stars, hearts, check marks, speech bubbles, brackets and single-stroke arrows), a **Select** tool to move, resize, duplicate, reorder or delete strokes and grouped shapes, contextual eraser controls, zoom and pan for long sketches, undo/redo and vector strokes that stay sharp at any size.
 - **Hold to snap shapes** — pause at the end of a stroke and it snaps into a clean line, rectangle, square, circle, ellipse, triangle, diamond, star or arrow. Ink adapts automatically to light and dark themes.
 - **Two erasers, like a good notes app** — _Area_ erases only the ink under the eraser, splitting strokes into the pieces that remain (pen pressure preserved). _Whole line_ removes the whole line you touch. A ring shows the eraser size.
 - **Find anything** — Postgres full-text search over titles, bodies and tags with a substring fallback, tag filters with live counts, and sort by newest, last edited or title.

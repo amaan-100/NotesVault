@@ -31,9 +31,9 @@ export default function PrivacyPage() {
               Remove your data
             </h2>
             <p className="mt-4 text-[13px] leading-relaxed text-ink-2">
-              Delete notes individually from Trash, or delete your whole account and data from the
-              sidebar. Download a zip of every note and drawing first; deletion runs after a 7-day
-              grace period and can be cancelled until then.
+              Delete notes individually from Trash, or delete your whole account and data from
+              Account settings. Download a zip of every note and drawing first; deletion runs after
+              a 7-day grace period and can be cancelled until then.
             </p>
             <Link
               href="#removing-your-data"
@@ -53,8 +53,9 @@ export default function PrivacyPage() {
       <h2>What is stored</h2>
       <p>
         When you create an account we store your display name, email address and a password hash. If
-        you sign in with GitHub or Google we receive your name, email address and profile image from
-        that provider, and we store the account link needed to sign you in again.
+        you sign in with Google we receive your name, email address and profile image from Google,
+        and we store the account link needed to sign you in again. We also store the preset profile
+        picture you choose in Account settings.
       </p>
       <p>
         Your notes are stored with their text, drawings, tags, timestamps and a version number.
@@ -72,8 +73,9 @@ export default function PrivacyPage() {
       <h2>Who processes it</h2>
       <p>
         The app is hosted by Vercel (web frontend), Render (API) and Neon (Postgres database and
-        Neon Auth for sign-in). Authentication with GitHub or Google is handled by those providers
-        under their own privacy policies. There are no other third-party scripts, trackers or data
+        Neon Auth for sign-in). Authentication with Google is handled by Google under its own
+        privacy policy. Sign-in emails such as password resets and verification codes are delivered
+        by Neon Auth&apos;s email service. There are no other third-party scripts, trackers or data
         brokers involved.
       </p>
 
@@ -87,18 +89,19 @@ export default function PrivacyPage() {
 
       <h2 id="removing-your-data">Removing your data</h2>
       <p>
-        Delete notes individually, or empty Trash to remove them immediately instead of waiting 30
-        days. To remove your account and every note, drawing and tag with it, open{" "}
-        <strong className="font-medium text-ink">Delete account…</strong> at the bottom of the
-        sidebar. You can download a zip of all your notes and drawings first, then type DELETE to
-        confirm.
+        Delete notes individually from Trash to remove them immediately instead of waiting 30 days.
+        To remove your account and every note, drawing and tag with it, open{" "}
+        <strong className="font-medium text-ink">Account settings</strong> from the sidebar and
+        choose <strong className="font-medium text-ink">Delete account…</strong>. You can download a
+        zip of all your notes and drawings first, then type DELETE to confirm. Everything is
+        self-serve in the app; there is no need to contact support.
       </p>
       <p>
         Deletion is scheduled with a 7-day grace period: your account keeps working until then and
-        you can cancel at any time by returning to the same dialog or signing in. On the scheduled
-        date your notes, drawings, account and sessions are permanently removed from the database
-        and Neon Auth, and local drafts in your browser are cleared. After that point it cannot be
-        undone.
+        you can cancel at any time from Account settings or by signing in. On the scheduled date
+        your notes, drawings, profile preferences, account and sessions are permanently removed from
+        the database and Neon Auth, and local drafts in your browser are cleared. After that point
+        it cannot be undone.
       </p>
 
       <h2>Children</h2>

@@ -864,6 +864,7 @@ function Notebook({ user }: { user: UserDTO }) {
           <NoteEditor
             key={selectedId}
             noteId={selectedId}
+            userId={user.id}
             saveNowRef={saveNowRef}
             onBack={backToList}
             onRequestTrash={requestTrash}

@@ -1,4 +1,10 @@
-import type { Drawing, DrawingPoint, DrawingStroke, DrawingTool } from "@notesvault/shared";
+import type {
+  Drawing,
+  DrawingBackground,
+  DrawingPoint,
+  DrawingStroke,
+  DrawingTool,
+} from "@notesvault/shared";
 
 export type InkTheme = "light" | "dark";
 
@@ -25,6 +31,22 @@ export function toolAlpha(tool: DrawingTool): number {
       return 0.55;
     case "marker":
       return 0.22;
+  }
+}
+
+/**
+ * Width multiplier for a pressure reading (0..1). Pen tapers the most; pencil and marker react
+ * more gently, like a soft graphite tip and a felt chisel. Mouse input sits at 0.5.
+ */
+export function pressureWidthFactor(tool: DrawingTool, pressure: number): number {
+  const p = Math.min(1, Math.max(0, pressure));
+  switch (tool) {
+    case "pen":
+      return 0.55 + p * 0.95;
+    case "pencil":
+      return 0.65 + p * 0.85;
+    case "marker":
+      return 0.8 + p * 0.45;
   }
 }
 
@@ -146,17 +168,17 @@ export function drawStroke(
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
 
-  // Pressure-aware pen: the smoothed path is drawn in short chunks with interpolated widths, so
-  // strokes taper like real ink (heavier in the middle, lighter at the ends).
-  const hasPressure = stroke.tool === "pen" && points.some((p) => p[2] !== undefined);
+  // Pressure-aware ink: the smoothed path is drawn in short chunks with interpolated widths, so
+  // pen, pencil and marker strokes thicken with pressure and taper at the ends.
+  const hasPressure = points.some((p) => p[2] !== undefined);
   if (hasPressure) {
     const baseWidth = Math.max(0.7, toolWidth(stroke, scale));
     const pressures = points.map((p) => Math.min(1, Math.max(0, p[2] ?? 0.5)));
     const widthFor = (values: number[]) => {
       const avg = values.reduce((sum, v) => sum + v, 0) / values.length;
-      return baseWidth * (0.55 + avg * 0.95);
+      return baseWidth * pressureWidthFactor(stroke.tool, avg);
     };
-    ctx.globalAlpha = 1;
+    ctx.globalAlpha = toolAlpha(stroke.tool);
 
     if (px.length === 1) {
       ctx.lineWidth = widthFor([pressures[0]!]);
@@ -246,6 +268,53 @@ export function drawStroke(
   ctx.restore();
 }
 
+/** Draws the paper pattern (dots, ruled or squared) behind strokes; blank draws nothing. */
+export function drawDrawingBackground(
+  ctx: CanvasRenderingContext2D,
+  background: DrawingBackground | undefined,
+  width: number,
+  height: number,
+  theme: InkTheme = "light",
+) {
+  if (!background || background === "blank" || width <= 0 || height <= 0) return;
+  const dark = theme === "dark";
+  const lineColor = dark ? "rgba(226, 232, 240, 0.1)" : "rgba(70, 62, 48, 0.1)";
+  const dotColor = dark ? "rgba(226, 232, 240, 0.2)" : "rgba(70, 62, 48, 0.2)";
+  const step = Math.max(16, width / 36);
+  const lineWidth = Math.max(1, width / 1100);
+
+  ctx.save();
+  if (background === "dots") {
+    ctx.fillStyle = dotColor;
+    const radius = Math.max(0.8, step * 0.055);
+    for (let y = step / 2; y < height; y += step) {
+      for (let x = step / 2; x < width; x += step) {
+        ctx.beginPath();
+        ctx.arc(x, y, radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+    return;
+  }
+
+  ctx.strokeStyle = lineColor;
+  ctx.lineWidth = lineWidth;
+  ctx.beginPath();
+  for (let y = step; y < height; y += step) {
+    ctx.moveTo(0, Math.round(y) + 0.5);
+    ctx.lineTo(width, Math.round(y) + 0.5);
+  }
+  if (background === "squared") {
+    for (let x = step; x < width; x += step) {
+      ctx.moveTo(Math.round(x) + 0.5, 0);
+      ctx.lineTo(Math.round(x) + 0.5, height);
+    }
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
 export function renderDrawing(
   ctx: CanvasRenderingContext2D,
   drawing: Drawing | null | undefined,
@@ -255,7 +324,9 @@ export function renderDrawing(
   theme: InkTheme = "light",
 ) {
   ctx.clearRect(0, 0, width, height);
-  if (!drawing || drawing.strokes.length === 0) return;
+  if (!drawing) return;
+  drawDrawingBackground(ctx, drawing.background, width, height, theme);
+  if (drawing.strokes.length === 0) return;
   const viewport = fitViewport(width, height, drawing.aspect ?? DEFAULT_DRAWING_ASPECT);
   let remaining = visiblePoints ?? Number.POSITIVE_INFINITY;
   for (const stroke of drawing.strokes) {
@@ -309,12 +380,13 @@ export function eraseStrokesAt(
   aspect: number,
 ): { strokes: DrawingStroke[]; changed: boolean } {
   const radiusSq = radius * radius;
-  const kept: DrawingStroke[] = [];
-  let changed = false;
   // Work in "width units": y is multiplied by aspect so the eraser stays circular on screen.
   const circleY = ny * aspect;
 
-  for (const stroke of strokes) {
+  const touched = new Set<number>();
+  const touchedGroups = new Set<string>();
+  for (let index = 0; index < strokes.length; index++) {
+    const stroke = strokes[index]!;
     let hit = false;
     const pts = stroke.points;
     if (pts.length === 1) {
@@ -333,11 +405,21 @@ export function eraseStrokesAt(
         }
       }
     }
-    if (hit) changed = true;
-    else kept.push(stroke);
+    if (hit) {
+      touched.add(index);
+      if (stroke.groupId) touchedGroups.add(stroke.groupId);
+    }
   }
 
-  return { strokes: kept, changed };
+  if (touched.size === 0 && touchedGroups.size === 0) {
+    return { strokes: strokes.slice(), changed: false };
+  }
+  // A snapped shape is erased as one unit: touching any edge removes every stroke in the group.
+  const kept = strokes.filter(
+    (stroke, index) =>
+      !touched.has(index) && !(stroke.groupId && touchedGroups.has(stroke.groupId)),
+  );
+  return { strokes: kept, changed: true };
 }
 
 // ── Area eraser ───────────────────────────────────────────────────────────
@@ -502,9 +584,208 @@ export function eraseAreaAt(
     if (current.length > 0) fragments.push(current);
 
     for (const points of fragments) {
-      kept.push({ tool: stroke.tool, color: stroke.color, size: stroke.size, points });
+      kept.push({
+        tool: stroke.tool,
+        color: stroke.color,
+        size: stroke.size,
+        points,
+        ...(stroke.groupId ? { groupId: stroke.groupId } : {}),
+      });
     }
   }
 
   return { strokes: kept, changed };
+}
+
+// ── Selection, hit testing & transforms ───────────────────────────────────
+
+export interface StrokeBounds {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+  width: number;
+  height: number;
+}
+
+export type SelectionHandle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
+
+function clampUnit(value: number): number {
+  return Math.min(1.05, Math.max(-0.05, value));
+}
+
+/** Every stroke index belonging to the same item as `index` (a group, or just the one stroke). */
+export function selectionIndicesForStroke(
+  strokes: readonly DrawingStroke[],
+  index: number,
+): number[] {
+  const target = strokes[index];
+  if (!target) return [];
+  if (!target.groupId) return [index];
+  const indices: number[] = [];
+  for (let i = 0; i < strokes.length; i++) {
+    if (strokes[i]?.groupId === target.groupId) indices.push(i);
+  }
+  return indices;
+}
+
+export function selectionBounds(
+  strokes: readonly DrawingStroke[],
+  indices: readonly number[],
+): StrokeBounds | null {
+  let minX = Number.POSITIVE_INFINITY;
+  let maxX = Number.NEGATIVE_INFINITY;
+  let minY = Number.POSITIVE_INFINITY;
+  let maxY = Number.NEGATIVE_INFINITY;
+  for (const index of indices) {
+    const stroke = strokes[index];
+    if (!stroke) continue;
+    for (const p of stroke.points) {
+      if (p[0] < minX) minX = p[0];
+      if (p[0] > maxX) maxX = p[0];
+      if (p[1] < minY) minY = p[1];
+      if (p[1] > maxY) maxY = p[1];
+    }
+  }
+  if (!Number.isFinite(minX)) return null;
+  return { minX, minY, maxX, maxY, width: maxX - minX, height: maxY - minY };
+}
+
+/** Returns the topmost stroke under the pointer (normalised coordinates), or -1. */
+export function hitTestStrokes(
+  strokes: readonly DrawingStroke[],
+  nx: number,
+  ny: number,
+  tolerance: number,
+  aspect: number,
+  viewportWidth?: number,
+): number {
+  const circleY = ny * aspect;
+  for (let index = strokes.length - 1; index >= 0; index--) {
+    const stroke = strokes[index]!;
+    const r = tolerance + strokeHalfWidth(stroke, viewportWidth);
+    const rSq = r * r;
+    const pts = stroke.points;
+    if (pts.length === 1) {
+      const p = pts[0]!;
+      const dx = p[0] - nx;
+      const dy = p[1] * aspect - circleY;
+      if (dx * dx + dy * dy <= rSq) return index;
+      continue;
+    }
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i]!;
+      const b = pts[i + 1]!;
+      if (segmentDistanceSq(nx, circleY, a[0], a[1] * aspect, b[0], b[1] * aspect) <= rSq) {
+        return index;
+      }
+    }
+  }
+  return -1;
+}
+
+function transformSelected(
+  strokes: readonly DrawingStroke[],
+  indices: readonly number[],
+  transform: (point: DrawingPoint) => DrawingPoint,
+): DrawingStroke[] {
+  const selected = new Set(indices);
+  return strokes.map((stroke, index) => {
+    if (!selected.has(index)) return stroke;
+    return { ...stroke, points: stroke.points.map(transform) };
+  });
+}
+
+export function translateSelection(
+  strokes: readonly DrawingStroke[],
+  indices: readonly number[],
+  dx: number,
+  dy: number,
+): DrawingStroke[] {
+  if (indices.length === 0) return strokes.slice();
+  return transformSelected(strokes, indices, (p): DrawingPoint => {
+    const x = clampUnit(p[0] + dx);
+    const y = clampUnit(p[1] + dy);
+    return p[2] === undefined ? [x, y] : [x, y, p[2]];
+  });
+}
+
+export function resizeSelection(
+  strokes: readonly DrawingStroke[],
+  indices: readonly number[],
+  handle: SelectionHandle,
+  start: StrokeBounds,
+  dx: number,
+  dy: number,
+): DrawingStroke[] {
+  if (indices.length === 0) return strokes.slice();
+  const minSize = 0.02;
+  let minX = start.minX;
+  let maxX = start.maxX;
+  let minY = start.minY;
+  let maxY = start.maxY;
+  if (handle.includes("w")) minX = Math.min(maxX - minSize, Math.max(-0.05, minX + dx));
+  if (handle.includes("e")) maxX = Math.max(minX + minSize, Math.min(1.05, maxX + dx));
+  if (handle.includes("n")) minY = Math.min(maxY - minSize, Math.max(-0.05, minY + dy));
+  if (handle.includes("s")) maxY = Math.max(minY + minSize, Math.min(1.05, maxY + dy));
+  const scaleX = (maxX - minX) / Math.max(start.width, 1e-6);
+  const scaleY = (maxY - minY) / Math.max(start.height, 1e-6);
+  return transformSelected(strokes, indices, (p): DrawingPoint => {
+    const x = clampUnit(minX + (p[0] - start.minX) * scaleX);
+    const y = clampUnit(minY + (p[1] - start.minY) * scaleY);
+    return p[2] === undefined ? [x, y] : [x, y, p[2]];
+  });
+}
+
+export function duplicateSelection(
+  strokes: readonly DrawingStroke[],
+  indices: readonly number[],
+  newGroupId: () => string,
+): { strokes: DrawingStroke[]; indices: number[] } {
+  const selected = new Set(indices);
+  const groupMap = new Map<string, string>();
+  const copies: DrawingStroke[] = [];
+  for (let index = 0; index < strokes.length; index++) {
+    if (!selected.has(index)) continue;
+    const stroke = strokes[index]!;
+    let groupId = stroke.groupId;
+    if (groupId) {
+      let mapped = groupMap.get(groupId);
+      if (!mapped) {
+        mapped = newGroupId();
+        groupMap.set(groupId, mapped);
+      }
+      groupId = mapped;
+    }
+    copies.push({
+      ...stroke,
+      ...(groupId ? { groupId } : {}),
+      points: stroke.points.map((p) => [...p] as DrawingPoint),
+    });
+  }
+  const appended = [...strokes, ...copies];
+  const nextIndices = copies.map((_, i) => strokes.length + i);
+  return { strokes: appended, indices: nextIndices };
+}
+
+export function reorderSelection(
+  strokes: readonly DrawingStroke[],
+  indices: readonly number[],
+  to: "front" | "back",
+): { strokes: DrawingStroke[]; indices: number[] } {
+  const selected = new Set(indices);
+  const picked: DrawingStroke[] = [];
+  const rest: DrawingStroke[] = [];
+  for (let index = 0; index < strokes.length; index++) {
+    const stroke = strokes[index]!;
+    if (selected.has(index)) picked.push(stroke);
+    else rest.push(stroke);
+  }
+  if (picked.length === 0) return { strokes: strokes.slice(), indices: [] };
+  const ordered = to === "front" ? [...rest, ...picked] : [...picked, ...rest];
+  const start = to === "front" ? rest.length : 0;
+  return {
+    strokes: ordered,
+    indices: picked.map((_, i) => start + i),
+  };
 }

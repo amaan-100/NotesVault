@@ -146,6 +146,7 @@ function draftsEqual(a: Draft, b: Draft): boolean {
 
 interface NoteEditorProps {
   noteId: string;
+  userId: string;
   saveNowRef: React.RefObject<(() => Promise<void>) | null>;
   onBack: () => void;
   onRequestTrash: (note: Note) => void;
@@ -160,6 +161,7 @@ interface NoteEditorProps {
 
 export function NoteEditor({
   noteId,
+  userId,
   saveNowRef,
   onBack,
   onRequestTrash,
@@ -1008,6 +1010,8 @@ export function NoteEditor({
                 key={`draw-${noteId}`}
                 initialDrawing={drawing}
                 syncVersion={syncVersion}
+                userId={userId}
+                expanded={expanded}
                 onChange={updateDrawing}
                 onDownloadDrawing={() => void handleDownloadDrawing()}
                 downloadingDrawing={downloadingDrawing}

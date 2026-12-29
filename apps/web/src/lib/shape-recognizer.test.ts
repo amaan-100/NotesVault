@@ -1,6 +1,12 @@
 import type { DrawingPoint } from "@notesvault/shared";
 import { describe, expect, it } from "vitest";
-import { recognizeShape, type StrokeLike, tryCombineArrow } from "./shape-recognizer";
+import {
+  buildShapeStrokes,
+  recognizeShape,
+  SHAPE_TOOL_OPTIONS,
+  type StrokeLike,
+  tryCombineArrow,
+} from "./shape-recognizer";
 
 const ASPECT = 1.5;
 const STYLE = { tool: "pen" as const, color: "#1A1815", size: 4 };
@@ -168,6 +174,53 @@ describe("recognizeShape", () => {
     expect(st?.strokes).toHaveLength(10);
   });
 
+  it("snaps pentagons and hexagons", () => {
+    const regular = (cx: number, cy: number, r: number, sides: number, rot = -Math.PI / 2) => {
+      const corners: XY[] = [];
+      for (let i = 0; i < sides; i++) {
+        const a = rot + (i * Math.PI * 2) / sides;
+        corners.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]);
+      }
+      return polygon(corners);
+    };
+    const penta = recognize(regular(0.75, 0.5, 0.28, 5), 37, 0.012);
+    expect(penta?.kind).toBe("pentagon");
+    expect(penta?.strokes).toHaveLength(5);
+
+    const hexa = recognize(regular(0.75, 0.5, 0.28, 6), 39, 0.012);
+    expect(hexa?.kind).toBe("hexagon");
+    expect(hexa?.strokes).toHaveLength(6);
+  });
+
+  it("snaps a heart outline", () => {
+    const pts: XY[] = [];
+    for (let i = 0; i <= 72; i++) {
+      const t = (i / 72) * Math.PI * 2;
+      const x = 16 * Math.sin(t) ** 3;
+      const y = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t));
+      pts.push([0.75 + (x / 16) * 0.26, 0.48 + (y / 17) * 0.26]);
+    }
+    const res = recognize(pts, 43, 0.01);
+    expect(res?.kind).toBe("heart");
+    expect(res?.strokes).toHaveLength(1);
+  });
+
+  it("snaps a check mark", () => {
+    const pts: XY[] = [];
+    const line = (from: XY, to: XY) => {
+      for (let i = 0; i <= 10; i++) {
+        const t = i / 10;
+        pts.push([from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t]);
+      }
+    };
+    line([0.45, 0.42], [0.62, 0.68]);
+    line([0.62, 0.68], [1.0, 0.22]);
+    const res = recognize(pts, 47, 0.008);
+    expect(res?.kind).toBe("check");
+    expect(res?.strokes).toHaveLength(1);
+    expect(res?.strokes[0]?.points).toHaveLength(3);
+  });
+
   it("ignores tiny marks, open arcs and random scribbles", () => {
     expect(recognize(circle(0.7, 0.5, 0.01, 0.01), 3, 0.002)).toBeNull();
 
@@ -189,6 +242,46 @@ describe("recognizeShape", () => {
       scribble.push([x, y]);
     }
     expect(recognize(scribble, 1, 0.005)).toBeNull();
+  });
+});
+
+describe("buildShapeStrokes (shape tool)", () => {
+  const ASPECT_ISO = 1.5;
+  const build = (kind: Parameters<typeof buildShapeStrokes>[0]) =>
+    buildShapeStrokes(kind, { x: 0.3, y: 0.25 }, { x: 1.0, y: 0.7 }, ASPECT_ISO, STYLE);
+
+  it("builds every shape option with points inside the canvas bounds", () => {
+    for (const option of SHAPE_TOOL_OPTIONS) {
+      const strokes = build(option.id);
+      expect(strokes.length, option.id).toBeGreaterThan(0);
+      for (const stroke of strokes) {
+        expect(stroke.points.length, option.id).toBeGreaterThan(0);
+        for (const p of stroke.points) {
+          expect(p[0], option.id).toBeGreaterThanOrEqual(-0.05);
+          expect(p[0], option.id).toBeLessThanOrEqual(1.05);
+          expect(p[1], option.id).toBeGreaterThanOrEqual(-0.05);
+          expect(p[1], option.id).toBeLessThanOrEqual(1.05);
+        }
+      }
+    }
+  });
+
+  it("draws an arrow as a single stroke and polygons as separate edges", () => {
+    expect(build("arrow")).toHaveLength(1);
+    expect(build("arrow")[0]?.points).toHaveLength(5);
+    expect(build("rectangle")).toHaveLength(4);
+    expect(build("pentagon")).toHaveLength(5);
+    expect(build("hexagon")).toHaveLength(6);
+    expect(build("heart")).toHaveLength(1);
+    expect(build("check")).toHaveLength(1);
+    expect(build("callout")).toHaveLength(1);
+    expect(build("bracket")).toHaveLength(1);
+  });
+
+  it("ignores a tap-sized drag", () => {
+    expect(
+      buildShapeStrokes("rectangle", { x: 0.5, y: 0.5 }, { x: 0.502, y: 0.502 }, ASPECT_ISO, STYLE),
+    ).toHaveLength(0);
   });
 });
 
@@ -217,15 +310,18 @@ describe("tryCombineArrow", () => {
     };
     const res = tryCombineArrow(shaft, head, ASPECT);
     expect(res?.kind).toBe("arrow");
-    expect(res?.strokes).toHaveLength(3);
-    const [shaftOut, barb1, barb2] = res!.strokes;
-    expect(shaftOut?.points).toHaveLength(2);
-    const tip = iso(shaftOut!.points[1]!);
-    const start = iso(shaftOut!.points[0]!);
+    expect(res?.strokes).toHaveLength(1);
+    const arrow = res!.strokes[0]!;
+    // One continuous stroke: tail → tip → barb → tip → barb
+    expect(arrow.points).toHaveLength(5);
+    const tip = iso(arrow.points[1]!);
+    const start = iso(arrow.points[0]!);
+    expect(iso(arrow.points[3]!)[0]).toBeCloseTo(tip[0], 3);
+    expect(iso(arrow.points[3]!)[1]).toBeCloseTo(tip[1], 3);
     expect(tip[0]).toBeGreaterThan(0.97);
     // barbs mirror around the shaft direction and end behind the tip
-    const w1 = iso(barb1!.points[1]!);
-    const w2 = iso(barb2!.points[1]!);
+    const w1 = iso(arrow.points[2]!);
+    const w2 = iso(arrow.points[4]!);
     const shaftLen = Math.hypot(tip[0] - start[0], tip[1] - start[1]);
     const dir: [number, number] = [(tip[0] - start[0]) / shaftLen, (tip[1] - start[1]) / shaftLen];
     const len1 = Math.hypot(w1[0] - tip[0], w1[1] - tip[1]);

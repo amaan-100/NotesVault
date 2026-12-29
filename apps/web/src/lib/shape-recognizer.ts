@@ -9,7 +9,50 @@ export type ShapeKind =
   | "triangle"
   | "diamond"
   | "star"
-  | "arrow";
+  | "arrow"
+  | "pentagon"
+  | "hexagon"
+  | "heart"
+  | "check"
+  | "callout"
+  | "bracket";
+
+export const SHAPE_LABELS: Record<ShapeKind, string> = {
+  line: "line",
+  square: "square",
+  rectangle: "rectangle",
+  circle: "circle",
+  ellipse: "oval",
+  triangle: "triangle",
+  diamond: "diamond",
+  star: "star",
+  arrow: "arrow",
+  pentagon: "pentagon",
+  hexagon: "hexagon",
+  heart: "heart",
+  check: "check mark",
+  callout: "speech bubble",
+  bracket: "bracket",
+};
+
+/** Shapes that can be dragged out directly with the shape tool. */
+export const SHAPE_TOOL_OPTIONS: Array<{ id: ShapeKind; label: string }> = [
+  { id: "line", label: "Line" },
+  { id: "arrow", label: "Arrow" },
+  { id: "rectangle", label: "Rectangle" },
+  { id: "square", label: "Square" },
+  { id: "ellipse", label: "Ellipse" },
+  { id: "circle", label: "Circle" },
+  { id: "triangle", label: "Triangle" },
+  { id: "diamond", label: "Diamond" },
+  { id: "pentagon", label: "Pentagon" },
+  { id: "hexagon", label: "Hexagon" },
+  { id: "star", label: "Star" },
+  { id: "heart", label: "Heart" },
+  { id: "check", label: "Check mark" },
+  { id: "callout", label: "Speech bubble" },
+  { id: "bracket", label: "Bracket" },
+];
 
 export interface StrokeStyle {
   tool: DrawingTool;
@@ -28,7 +71,7 @@ export interface RecognizedShape {
   score: number;
 }
 
-interface P {
+export interface P {
   x: number;
   y: number;
 }
@@ -179,7 +222,38 @@ function starTemplate(): P[] {
   return pts;
 }
 
-type TemplateKind = "square" | "rectangle" | "triangle" | "diamond" | "star";
+function regularPolygonTemplate(sides: number, rotation = -Math.PI / 2): P[] {
+  const corners: Array<[number, number]> = [];
+  for (let i = 0; i < sides; i++) {
+    const a = rotation + (i * Math.PI * 2) / sides;
+    corners.push([0.5 + Math.cos(a) * 0.5, 0.5 + Math.sin(a) * 0.5]);
+  }
+  return polygonTemplate(corners);
+}
+
+/** Raw heart outline (classic parametric heart, returned in arbitrary maths units). */
+function rawHeartPoints(steps = 72): P[] {
+  const pts: P[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = (i / steps) * Math.PI * 2;
+    const x = 16 * Math.sin(t) ** 3;
+    const y = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t));
+    pts.push({ x, y });
+  }
+  return pts;
+}
+
+function fitHeartToBox(box: ReturnType<typeof boundingBox>): P[] {
+  const raw = rawHeartPoints();
+  const rawBox = boundingBox(raw);
+  return raw.map((p) => ({
+    x: box.minX + ((p.x - rawBox.minX) / rawBox.width) * box.width,
+    y: box.minY + ((p.y - rawBox.minY) / rawBox.height) * box.height,
+  }));
+}
+
+type TemplateKind =
+  "square" | "rectangle" | "triangle" | "diamond" | "star" | "pentagon" | "hexagon" | "heart";
 
 const TEMPLATES: Array<{ kind: TemplateKind; points: P[] }> = (
   [
@@ -220,6 +294,9 @@ const TEMPLATES: Array<{ kind: TemplateKind; points: P[] }> = (
       ]),
     },
     { kind: "star", points: starTemplate() },
+    { kind: "pentagon", points: regularPolygonTemplate(5) },
+    { kind: "hexagon", points: regularPolygonTemplate(6, 0) },
+    { kind: "heart", points: rawHeartPoints() },
   ] as Array<{ kind: TemplateKind; points: P[] }>
 ).map((t) => ({ kind: t.kind, points: normalizeForMatch(t.points) }));
 
@@ -322,6 +399,32 @@ function starStrokes(
   return polygonStrokes(style, tips, aspect);
 }
 
+function regularPolygonCorners(
+  center: P,
+  rx: number,
+  ry: number,
+  sides: number,
+  rotation = -Math.PI / 2,
+): P[] {
+  const corners: P[] = [];
+  for (let i = 0; i < sides; i++) {
+    const a = rotation + (i * Math.PI * 2) / sides;
+    corners.push({ x: center.x + Math.cos(a) * rx, y: center.y + Math.sin(a) * ry });
+  }
+  return corners;
+}
+
+function regularPolygonStrokes(
+  center: P,
+  rx: number,
+  ry: number,
+  sides: number,
+  aspect: number,
+  style: StrokeStyle,
+): StrokeLike[] {
+  return polygonStrokes(style, regularPolygonCorners(center, rx, ry, sides), aspect);
+}
+
 // ── Single-stroke recognition ─────────────────────────────────────────────
 
 /**
@@ -355,6 +458,10 @@ export function recognizeShape(
     };
   }
 
+  // 1b. Check mark: an open stroke with a short down arm and a longer up arm
+  const check = recognizeCheckMark(iso, box, aspect, style);
+  if (check) return check;
+
   // 2. Closed shapes — the stroke must end near where it started
   const closed = chord / box.diag < 0.35;
   if (!closed) return null;
@@ -376,8 +483,10 @@ export function recognizeShape(
       if (err > maxErr) maxErr = err;
     }
     const meanErr = errSum / sampled.length;
-    if (meanErr < 0.11 && maxErr < 0.32) {
-      const score = Math.max(0, 1 - meanErr / 0.16);
+    // Polygons (especially hexagons) also sit near a constant radius, so keep this tight;
+    // looser outlines fall through to template matching below.
+    if (meanErr < 0.045 && maxErr < 0.16) {
+      const score = Math.max(0, 1 - meanErr / 0.08);
       if (boxAspect >= 0.8 && boxAspect <= 1.25) {
         const radius = (box.width + box.height) / 4;
         return {
@@ -474,7 +583,64 @@ export function recognizeShape(
         strokes: starStrokes(center, box.width / 2, box.height / 2, aspect, style),
       };
     }
+    case "pentagon":
+    case "hexagon": {
+      const sides = match.kind === "pentagon" ? 5 : 6;
+      return {
+        kind: match.kind,
+        score,
+        strokes: regularPolygonStrokes(center, rx, ry, sides, aspect, style),
+      };
+    }
+    case "heart": {
+      const points = fitHeartToBox(box).map((p) => toNorm(p, aspect));
+      return {
+        kind: "heart",
+        score,
+        strokes: [{ ...style, points }],
+      };
+    }
   }
+}
+
+function recognizeCheckMark(
+  iso: readonly P[],
+  box: ReturnType<typeof boundingBox>,
+  aspect: number,
+  style: StrokeStyle,
+): RecognizedShape | null {
+  if (box.diag < MIN_SIZE) return null;
+  const simple = simplify(iso, Math.max(0.012, box.diag * 0.06));
+  if (simple.length !== 3) return null;
+  const [a, vertex, b] = simple as [P, P, P];
+  const armA = Math.hypot(a.x - vertex.x, a.y - vertex.y);
+  const armB = Math.hypot(b.x - vertex.x, b.y - vertex.y);
+  const shortArm = Math.min(armA, armB);
+  const longArm = Math.max(armA, armB);
+  if (longArm < box.diag * 0.4 || shortArm / longArm < 0.2 || shortArm / longArm > 0.8) {
+    return null;
+  }
+  const ux = (a.x - vertex.x) / armA;
+  const uy = (a.y - vertex.y) / armA;
+  const vx = (b.x - vertex.x) / armB;
+  const vy = (b.y - vertex.y) / armB;
+  const angle = (Math.acos(Math.max(-1, Math.min(1, ux * vx + uy * vy))) * 180) / Math.PI;
+  if (angle < 25 || angle > 115) return null;
+  const longEnd = armA >= armB ? a : b;
+  const shortEnd = armA >= armB ? b : a;
+  if (!(longEnd.y < vertex.y - box.height * 0.25)) return null;
+  if (!(shortEnd.y < vertex.y - box.height * 0.04)) return null;
+  if (!(longEnd.y < shortEnd.y)) return null;
+  return {
+    kind: "check",
+    score: 1,
+    strokes: [
+      {
+        ...style,
+        points: [toNorm(shortEnd, aspect), toNorm(vertex, aspect), toNorm(longEnd, aspect)],
+      },
+    ],
+  };
 }
 
 // ── Multi-stroke arrow recognition ────────────────────────────────────────
@@ -563,7 +729,9 @@ export function tryCombineArrow(
   const backwardDot = ((midX - vertex.x) * dirX + (midY - vertex.y) * dirY) / headLen;
   if (backwardDot > -0.25) return null;
 
-  // Clean arrow: shaft from start to a tip near the vertex, barbs swept back at ±32°
+  // Clean arrow: shaft from start to a tip near the vertex, barbs swept back at ±32°. Stored as
+  // one stroke (tail → tip → barb → tip → barb) so the eraser, selection and export treat the
+  // whole arrow as a single unit.
   const tip: P = { x: shaftEnd.x, y: shaftEnd.y };
   const barbLen = Math.min(shaftLen * 0.32, Math.max(0.07, (armA + armB) / 2));
   const barbAngle = (32 * Math.PI) / 180;
@@ -583,21 +751,189 @@ export function tryCombineArrow(
     color: previous.color,
     size: previous.size,
   };
-  const headStyle: StrokeStyle = {
-    tool: current.tool,
-    color: current.color,
-    size: current.size,
-  };
 
   return {
     kind: "arrow",
     score: 1,
     strokes: [
-      edgeStroke(shaftStyle, shaftStart, tip, safeAspect),
-      edgeStroke(headStyle, tip, wing1, safeAspect),
-      edgeStroke(headStyle, tip, wing2, safeAspect),
+      {
+        ...shaftStyle,
+        points: [shaftStart, tip, wing1, tip, wing2].map((p) => toNorm(p, safeAspect)),
+      },
     ],
   };
+}
+
+/** Builds clean strokes for the drag-out shape tool (start/end are isotropic points). */
+export function buildShapeStrokes(
+  kind: ShapeKind,
+  start: P,
+  end: P,
+  aspect: number,
+  style: StrokeStyle,
+): StrokeLike[] {
+  const safeAspect = Math.max(0.2, aspect);
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
+  const size = Math.max(Math.abs(dx), Math.abs(dy));
+  if (size < 0.015) return [];
+
+  if (kind === "line") return [edgeStroke(style, start, end, safeAspect)];
+
+  if (kind === "arrow") {
+    const len = Math.hypot(dx, dy);
+    if (len < 0.02) return [];
+    const ux = dx / len;
+    const uy = dy / len;
+    const barbLen = Math.min(len * 0.34, Math.max(0.07, len * 0.3));
+    const barb = (32 * Math.PI) / 180;
+    const rotate = (x: number, y: number, angle: number): P => ({
+      x: x * Math.cos(angle) - y * Math.sin(angle),
+      y: x * Math.sin(angle) + y * Math.cos(angle),
+    });
+    const b1 = rotate(-ux, -uy, barb);
+    const b2 = rotate(-ux, -uy, -barb);
+    const tip = end;
+    const wing1: P = { x: tip.x + b1.x * barbLen, y: tip.y + b1.y * barbLen };
+    const wing2: P = { x: tip.x + b2.x * barbLen, y: tip.y + b2.y * barbLen };
+    return [
+      {
+        ...style,
+        points: [start, tip, wing1, tip, wing2].map((p) => toNorm(p, safeAspect)),
+      },
+    ];
+  }
+
+  let minX: number;
+  let maxX: number;
+  let minY: number;
+  let maxY: number;
+  if (kind === "square" || kind === "circle") {
+    const sx = dx < 0 ? -1 : 1;
+    const sy = dy < 0 ? -1 : 1;
+    minX = sx > 0 ? start.x : start.x - size;
+    maxX = sx > 0 ? start.x + size : start.x;
+    minY = sy > 0 ? start.y : start.y - size;
+    maxY = sy > 0 ? start.y + size : start.y;
+  } else {
+    minX = Math.min(start.x, end.x);
+    maxX = Math.max(start.x, end.x);
+    minY = Math.min(start.y, end.y);
+    maxY = Math.max(start.y, end.y);
+  }
+  const box = {
+    minX,
+    maxX,
+    minY,
+    maxY,
+    width: maxX - minX,
+    height: maxY - minY,
+    cx: (minX + maxX) / 2,
+    cy: (minY + maxY) / 2,
+    diag: Math.hypot(maxX - minX, maxY - minY),
+  };
+  const center: P = { x: box.cx, y: box.cy };
+  const rx = box.width / 2;
+  const ry = box.height / 2;
+
+  switch (kind) {
+    case "rectangle":
+    case "square":
+      return polygonStrokes(
+        style,
+        [
+          { x: box.minX, y: box.minY },
+          { x: box.maxX, y: box.minY },
+          { x: box.maxX, y: box.maxY },
+          { x: box.minX, y: box.maxY },
+        ],
+        safeAspect,
+      );
+    case "ellipse":
+    case "circle":
+      return [ellipseStroke(center, rx, ry, safeAspect, style)];
+    case "triangle":
+      return polygonStrokes(
+        style,
+        [
+          { x: box.cx, y: box.minY },
+          { x: box.maxX, y: box.maxY },
+          { x: box.minX, y: box.maxY },
+        ],
+        safeAspect,
+      );
+    case "diamond":
+      return polygonStrokes(
+        style,
+        [
+          { x: box.cx, y: box.minY },
+          { x: box.maxX, y: box.cy },
+          { x: box.cx, y: box.maxY },
+          { x: box.minX, y: box.cy },
+        ],
+        safeAspect,
+      );
+    case "pentagon":
+      return regularPolygonStrokes(center, rx, ry, 5, safeAspect, style);
+    case "hexagon":
+      return regularPolygonStrokes(center, rx, ry, 6, safeAspect, style);
+    case "star":
+      return starStrokes(center, rx, ry, safeAspect, style);
+    case "heart": {
+      const points = fitHeartToBox(box).map((p) => toNorm(p, safeAspect));
+      return [{ ...style, points }];
+    }
+    case "check":
+      return [
+        {
+          ...style,
+          points: [
+            { x: box.minX, y: box.minY + box.height * 0.42 },
+            { x: box.minX + box.width * 0.36, y: box.maxY },
+            { x: box.maxX, y: box.minY },
+          ].map((p) => toNorm(p, safeAspect)),
+        },
+      ];
+    case "callout": {
+      const r = Math.min(box.width, box.height) * 0.2;
+      const pts: P[] = [];
+      const arc = (cx: number, cy: number, from: number, to: number) => {
+        for (let i = 1; i <= 5; i++) {
+          const a = from + ((to - from) * i) / 5;
+          pts.push({ x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r });
+        }
+      };
+      pts.push({ x: minX + r, y: minY });
+      pts.push({ x: maxX - r, y: minY });
+      arc(maxX - r, minY + r, -Math.PI / 2, 0);
+      pts.push({ x: maxX, y: maxY - r });
+      arc(maxX - r, maxY - r, 0, Math.PI / 2);
+      // Bottom edge with a speech tail near the left
+      pts.push({ x: minX + box.width * 0.34, y: maxY });
+      pts.push({ x: minX + box.width * 0.16, y: maxY + box.height * 0.2 });
+      pts.push({ x: minX + box.width * 0.22, y: maxY });
+      pts.push({ x: minX + r, y: maxY });
+      arc(minX + r, maxY - r, Math.PI / 2, Math.PI);
+      pts.push({ x: minX, y: minY + r });
+      arc(minX + r, minY + r, Math.PI, Math.PI * 1.5);
+      pts.push({ x: minX + r, y: minY });
+      return [{ ...style, points: pts.map((p) => toNorm(p, safeAspect)) }];
+    }
+    case "bracket":
+      return [
+        {
+          ...style,
+          points: [
+            { x: box.maxX, y: box.minY },
+            { x: box.minX, y: box.minY },
+            { x: box.minX, y: box.maxY },
+            { x: box.maxX, y: box.maxY },
+          ].map((p) => toNorm(p, safeAspect)),
+        },
+      ];
+    default:
+      return [];
+  }
 }
 
 export const SHAPE_RECOGNITION = {

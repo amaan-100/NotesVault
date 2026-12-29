@@ -83,8 +83,9 @@ export default function AboutPage() {
         the editor and the backend stay in step.
       </p>
       <p>
-        Questions, bugs or notes that look wrong can go to{" "}
-        <Link href="mailto:hello@notesvault.example">the maintainer by email</Link>.
+        NotesVault is self-serve: you can export your notes, manage your account and delete your
+        account and data yourself from Account settings. Updates are listed on the{" "}
+        <Link href="/changelog">changelog</Link>.
       </p>
     </ArticlePage>
   );

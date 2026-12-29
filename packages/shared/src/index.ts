@@ -135,6 +135,9 @@ export const drawingPointSchema = z.tuple([
   z.number().min(0).max(1).optional(),
 ]);
 
+export const DRAWING_BACKGROUNDS = ["blank", "dots", "ruled", "squared"] as const;
+export type DrawingBackground = (typeof DRAWING_BACKGROUNDS)[number];
+
 export const drawingStrokeSchema = z.object({
   tool: z.enum(DRAWING_TOOLS),
   color: z
@@ -143,12 +146,16 @@ export const drawingStrokeSchema = z.object({
     .transform((c) => c.toUpperCase()),
   size: z.number().min(0.5).max(64),
   points: z.array(drawingPointSchema).min(1).max(LIMITS.drawingPointsPerStrokeMax),
+  /** Strokes of a snapped shape or arrow share a group id so they move, erase and select as one. */
+  groupId: z.string().min(1).max(64).optional(),
 });
 
 export const drawingSchema = z.object({
   version: z.literal(1),
   /** Width / height ratio of the canvas the strokes were drawn on (keeps proportions when resized) */
   aspect: z.number().min(0.2).max(8).optional(),
+  /** Paper style behind the strokes. Omitted means blank. */
+  background: z.enum(DRAWING_BACKGROUNDS).optional(),
   strokes: z.array(drawingStrokeSchema).max(LIMITS.drawingStrokesMax),
 });
 
