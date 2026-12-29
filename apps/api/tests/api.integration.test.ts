@@ -233,6 +233,12 @@ describe.skipIf(!hasDb)("notes API (integration, real database + Neon Auth)", ()
     const trash = await (await request("/api/notes?view=trash")).json();
     expect(trash.notes).toHaveLength(1);
 
+    // Search works inside Trash and stays scoped to deleted notes
+    const trashMatch = await (await request("/api/notes?view=trash&q=First")).json();
+    expect(trashMatch.notes).toHaveLength(1);
+    const trashMiss = await (await request("/api/notes?view=trash&q=zzzznotfound")).json();
+    expect(trashMiss.notes).toHaveLength(0);
+
     const restored = await request(`/api/notes/${noteId}/restore`, { method: "POST" });
     expect(restored.status).toBe(200);
     const back = await (await request("/api/notes")).json();

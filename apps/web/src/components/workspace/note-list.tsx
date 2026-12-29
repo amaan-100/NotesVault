@@ -91,7 +91,7 @@ export function NoteList({
       : view === "pinned"
         ? "Pinned"
         : "All notes";
-  const showSearch = !isTrash || q.length > 0;
+  const searchLabel = isTrash ? "Search trash" : "Search notes";
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -152,39 +152,37 @@ export function NoteList({
         </div>
 
         <div className="mt-3 flex items-center gap-2">
-          {showSearch && (
-            <div className="relative min-w-0 flex-1">
-              <Search
-                size={14}
-                className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3"
-              />
-              <input
-                ref={searchInputRef}
-                type="text"
-                value={q}
-                onChange={(e) => onQChange(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Escape") {
-                    if (q) onClearSearch();
-                    else e.currentTarget.blur();
-                  }
-                }}
-                placeholder="Search notes…"
-                aria-label="Search notes"
-                className="h-9 w-full rounded-lg border border-line-2 bg-surface pr-8 pl-8 text-[13px] text-ink outline-none transition-[border-color,box-shadow] placeholder:text-ink-3/70 focus:border-accent focus:ring-[3px] focus:ring-accent/15"
-              />
-              {q && (
-                <button
-                  type="button"
-                  onClick={onClearSearch}
-                  aria-label="Clear search"
-                  className="absolute top-1/2 right-1.5 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink"
-                >
-                  <X size={13} />
-                </button>
-              )}
-            </div>
-          )}
+          <div className="relative min-w-0 flex-1">
+            <Search
+              size={14}
+              className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3"
+            />
+            <input
+              ref={searchInputRef}
+              type="text"
+              value={q}
+              onChange={(e) => onQChange(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  if (q) onClearSearch();
+                  else e.currentTarget.blur();
+                }
+              }}
+              placeholder={`${searchLabel}…`}
+              aria-label={searchLabel}
+              className="h-9 w-full rounded-lg border border-line-2 bg-surface pr-8 pl-8 text-[13px] text-ink outline-none transition-[border-color,box-shadow] placeholder:text-ink-3/70 focus:border-accent focus:ring-[3px] focus:ring-accent/15"
+            />
+            {q && (
+              <button
+                type="button"
+                onClick={onClearSearch}
+                aria-label="Clear search"
+                className="absolute top-1/2 right-1.5 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink"
+              >
+                <X size={13} />
+              </button>
+            )}
+          </div>
           {!isTrash && (
             <div className="relative flex-none">
               <select
@@ -398,7 +396,10 @@ function EmptyList({
   if (q) {
     icon = <Search size={21} />;
     heading = `No notes match “${q}”`;
-    body = "Try a different word, or clear the search to see everything.";
+    body =
+      view === "trash"
+        ? "Try a different word, or clear the search to see every deleted note."
+        : "Try a different word, or clear the search to see everything.";
     action = (
       <button
         type="button"
