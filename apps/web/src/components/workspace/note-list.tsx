@@ -26,9 +26,6 @@ import {
 import { TagPill } from "@/components/ui/tag-pill";
 import { cn, formatRelativeTime } from "@/lib/utils";
 
-/** Below this many trashed notes, Trash stays search-free. */
-const TRASH_SEARCH_MIN = 8;
-
 interface NoteListProps {
   view: NoteView;
   activeTag: string | null;
@@ -39,8 +36,8 @@ interface NoteListProps {
   onClearSearch: () => void;
   onShowAll: () => void;
   notes: NoteSummary[];
-  /** Number of notes currently in Trash, or null while the list is still loading. */
-  trashCount: number | null;
+  /** Whether the list header should show its search field. */
+  showSearch: boolean;
   isLoading: boolean;
   isError: boolean;
   errorMessage?: string;
@@ -70,7 +67,7 @@ export function NoteList({
   onClearSearch,
   onShowAll,
   notes,
-  trashCount,
+  showSearch,
   isLoading,
   isError,
   errorMessage,
@@ -98,9 +95,6 @@ export function NoteList({
         ? "Pinned"
         : "All notes";
   const searchLabel = isTrash ? "Search trash" : "Search notes";
-  // Trash is usually small, so keep it uncluttered until enough deleted notes justify search.
-  const showSearch =
-    !isTrash || q.length > 0 || (trashCount !== null && trashCount >= TRASH_SEARCH_MIN);
 
   return (
     <div className="flex h-full min-h-0 flex-col">

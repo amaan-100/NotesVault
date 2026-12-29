@@ -70,6 +70,9 @@ import { NoteList } from "./note-list";
 import { ShortcutsDialog } from "./shortcuts-dialog";
 import { Sidebar } from "./sidebar";
 
+/** Pinned, Trash and tag lists stay search-free until they hold at least this many notes. */
+const SUBSET_SEARCH_MIN = 6;
+
 export function Workspace() {
   const router = useRouter();
 
@@ -246,11 +249,13 @@ function Notebook({
   });
 
   const notes = notesQuery.data?.notes ?? [];
-  // Only trust a settled Trash list so its search field never flashes while switching views.
-  const trashCount =
-    view === "trash" && !notesQuery.isPlaceholderData && !notesQuery.isLoading
-      ? notes.length
-      : null;
+  // All notes keeps its search box permanently. Subset lists (Pinned, Trash, tags) only reveal
+  // search once the settled list is long enough to need it, or while a query is still active so
+  // it can always be cleared. Using the settled count avoids flashes while switching views.
+  const isSubsetView = view !== "all" || activeTag !== null;
+  const settledCount = !notesQuery.isPlaceholderData && !notesQuery.isLoading ? notes.length : null;
+  const searchVisible =
+    !isSubsetView || q.length > 0 || (settledCount !== null && settledCount >= SUBSET_SEARCH_MIN);
   const tags = tagsQuery.data?.tags ?? [];
   const deletion = deletionQuery.data?.deletion ?? null;
 
@@ -603,7 +608,7 @@ function Notebook({
       }
       if (event.key === "/") {
         event.preventDefault();
-        if (view !== "trash" || q) searchInputRef.current?.focus();
+        if (searchVisible) searchInputRef.current?.focus();
         return;
       }
       if (!modKey && !event.altKey && key === "n") {
@@ -613,7 +618,15 @@ function Notebook({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [paletteOpen, shortcutsOpen, confirm, accountDialogOpen, expanded, toggleExpanded, view, q]);
+  }, [
+    paletteOpen,
+    shortcutsOpen,
+    confirm,
+    accountDialogOpen,
+    expanded,
+    toggleExpanded,
+    searchVisible,
+  ]);
 
   // ── Palette actions ─────────────────────────────────────────────────────
   const cachedNote = selectedId
@@ -835,7 +848,7 @@ function Notebook({
             onClearSearch={clearSearch}
             onShowAll={() => changeView("all")}
             notes={notes}
-            trashCount={trashCount}
+            showSearch={searchVisible}
             isLoading={notesQuery.isLoading && !notesQuery.data}
             isError={notesQuery.isError}
             errorMessage={notesQuery.error instanceof Error ? notesQuery.error.message : undefined}
