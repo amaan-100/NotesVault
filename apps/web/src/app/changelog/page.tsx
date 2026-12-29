@@ -8,6 +8,16 @@ export const metadata: Metadata = {
 
 const RELEASES = [
   {
+    version: "1.7",
+    date: "December 2026",
+    title: "One notebook, password or Google",
+    changes: [
+      "Verify your email from Account settings with a six-digit code",
+      "Connect Google once your email is verified, then log in with Google or your password — same notes either way",
+      "Clear messages on the login page when Google sign-in needs a verified email, instead of silently bouncing back",
+    ],
+  },
+  {
     version: "1.6",
     date: "December 2026",
     title: "Your account, in one place",

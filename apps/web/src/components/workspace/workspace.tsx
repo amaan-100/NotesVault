@@ -6,6 +6,7 @@ import {
   type NoteSummary,
   type NoteView,
   TRASH_RETENTION_LABEL,
+  type UserDTO,
 } from "@notesvault/shared";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -158,11 +159,7 @@ function WorkspaceSplash({
   );
 }
 
-function Notebook({
-  user,
-}: {
-  user: { id: string; name: string; email: string; image: string | null; createdAt: string };
-}) {
+function Notebook({ user }: { user: UserDTO }) {
   const toast = useToast().toast;
   const queryClient = useQueryClient();
   const router = useRouter();

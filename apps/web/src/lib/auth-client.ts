@@ -38,3 +38,73 @@ export function authErrorMessage(error: unknown, fallback: string): string {
       return error.message || fallback;
   }
 }
+
+/** Turns an OAuth callback error code (`?error=...`) into a helpful sentence. */
+export function oauthErrorMessage(code: string): string {
+  switch (code) {
+    case "account_not_linked":
+      return "An account with this email already exists using a password. Log in with your password, then verify your email and connect Google in Account settings.";
+    case "email_not_verified":
+      return "Google couldn't be connected because this email isn't verified yet. Verify your email in Account settings, then connect Google again.";
+    case "unable_to_link_account":
+      return "Couldn't connect your Google account. Try again, or log in with your email and password.";
+    case "email_does_not_match":
+      return "That Google account uses a different email than this NotesVault account.";
+    case "account_already_linked_to_different_user":
+      return "That Google account is already connected to another NotesVault account.";
+    case "access_denied":
+      return "Google sign-in was cancelled.";
+    default:
+      return "Couldn't sign in with Google. Try again, or use your email and password.";
+  }
+}
+
+/** Error text for email verification code requests and checks. */
+export function verificationErrorMessage(error: unknown, fallback: string): string {
+  const code = (error as { code?: unknown } | null)?.code;
+  const message = String((error as { message?: unknown } | null)?.message ?? "");
+  if (
+    code === "INVALID_OTP" ||
+    code === "invalid_otp" ||
+    /invalid otp/i.test(message) ||
+    /invalid code/i.test(message)
+  ) {
+    return "That code is incorrect. Check it and try again.";
+  }
+  if (code === "OTP_EXPIRED" || code === "otp_expired" || /otp expired/i.test(message)) {
+    return "That code has expired. Request a new code.";
+  }
+  if (
+    code === "TOO_MANY_ATTEMPTS" ||
+    code === "too_many_attempts" ||
+    /too many attempts/i.test(message)
+  ) {
+    return "Too many tries. Request a new code.";
+  }
+  return authErrorMessage(error, fallback);
+}
+
+/** Error text for connecting a Google account from Account settings. */
+export function linkAccountErrorMessage(error: unknown, fallback: string): string {
+  const code = (error as { code?: unknown } | null)?.code;
+  if (
+    code === "EMAIL_NOT_VERIFIED" ||
+    code === "email_not_verified" ||
+    code === "email_not_confirmed"
+  ) {
+    return "Verify your email first, then connect Google.";
+  }
+  if (code === "LINKING_DIFFERENT_EMAILS_NOT_ALLOWED" || code === "email_does_not_match") {
+    return "Use the Google account with the same email as this NotesVault account.";
+  }
+  if (
+    code === "SOCIAL_ACCOUNT_ALREADY_LINKED" ||
+    code === "account_already_linked_to_different_user"
+  ) {
+    return "That Google account is already connected to another NotesVault account.";
+  }
+  if (code === "LINKING_NOT_ALLOWED" || code === "unable_to_link_account") {
+    return "Couldn't connect Google. Make sure your email is verified and try again.";
+  }
+  return authErrorMessage(error, fallback);
+}

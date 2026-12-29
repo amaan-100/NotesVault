@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  type AppConfig,
   changePasswordSchema,
   type ProfileAvatar as ProfileAvatarId,
   profileAvatarSchema,
@@ -18,14 +19,14 @@ import {
   EyeOff,
   KeyRound,
   LoaderCircle,
-  Lock,
   Trash2,
   UserRound,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { buttonStyles } from "@/components/ui/button";
+import { GoogleMark } from "@/components/ui/google-mark";
 import { Logo } from "@/components/ui/logo";
 import { AVATAR_PRESETS, avatarPresetLabel, ProfileAvatar } from "@/components/ui/profile-avatar";
 import { useToast } from "@/components/ui/toast";
@@ -35,7 +36,13 @@ import {
   fetchAccountDeletion,
   scheduleAccountDeletion,
 } from "@/lib/account-api";
-import { authClient, authErrorMessage } from "@/lib/auth-client";
+import {
+  authClient,
+  authErrorMessage,
+  linkAccountErrorMessage,
+  oauthErrorMessage,
+  verificationErrorMessage,
+} from "@/lib/auth-client";
 import { backupSummary, exportAllNotes } from "@/lib/backup-export";
 import { clearAllLocalDrafts } from "@/lib/local-drafts";
 import { fetchProfile, updateProfileAvatar } from "@/lib/profile-api";
@@ -262,8 +269,16 @@ function AccountContent({ user }: { user: UserDTO }) {
     }
   }
 
-  // ── Password ────────────────────────────────────────────────────────────
-  const [hasPassword, setHasPassword] = useState<boolean | null>(null);
+  // ── Sign-in methods & email verification ────────────────────────────────
+  const [accounts, setAccounts] = useState<Array<{ providerId?: string }> | null>(null);
+  const [verifyStep, setVerifyStep] = useState<"idle" | "code">("idle");
+  const [otp, setOtp] = useState("");
+  const [verifyBusy, setVerifyBusy] = useState(false);
+  const [verifyError, setVerifyError] = useState("");
+  const [verifyNotice, setVerifyNotice] = useState("");
+  const [linkError, setLinkError] = useState("");
+  const [linkSuccess, setLinkSuccess] = useState("");
+  const [linkBusy, setLinkBusy] = useState(false);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -275,31 +290,142 @@ function AccountContent({ user }: { user: UserDTO }) {
   const currentPasswordId = useId();
   const newPasswordId = useId();
   const confirmPasswordId = useId();
+  const verifyCodeId = useId();
+
+  const configQuery = useQuery({
+    queryKey: ["config"],
+    queryFn: async ({ signal }) => {
+      const res = await fetch("/api/config", { credentials: "include", signal });
+      if (!res.ok) return null;
+      return (await res.json()) as AppConfig;
+    },
+    staleTime: 60_000,
+    retry: 0,
+  });
+  const googleEnabled = Boolean(configQuery.data?.providers.google);
+
+  const refreshAccounts = useCallback(async () => {
+    try {
+      const result = await authClient.listAccounts();
+      const raw = result as unknown;
+      const list = Array.isArray(raw)
+        ? raw
+        : Array.isArray((raw as { data?: unknown })?.data)
+          ? ((raw as { data: unknown[] }).data ?? [])
+          : [];
+      setAccounts(list as Array<{ providerId?: string }>);
+    } catch {
+      // Fall back to showing the password form if account lookup fails.
+      setAccounts([{ providerId: "credential" }]);
+    }
+  }, []);
 
   useEffect(() => {
-    let active = true;
-    authClient
-      .listAccounts()
-      .then((result) => {
-        if (!active) return;
-        const raw = result as unknown;
-        const list = Array.isArray(raw)
-          ? raw
-          : Array.isArray((raw as { data?: unknown })?.data)
-            ? ((raw as { data: unknown[] }).data ?? [])
-            : [];
-        const credential = list.some(
-          (item) => (item as { providerId?: string })?.providerId === "credential",
-        );
-        setHasPassword(credential);
-      })
-      .catch(() => {
-        if (active) setHasPassword(true);
+    void refreshAccounts();
+  }, [refreshAccounts]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const linked = params.get("linked");
+    const oauthError = params.get("error");
+    if (!linked && !oauthError) return;
+    if (linked === "google") {
+      setLinkSuccess("Google is connected. You can now log in with Google using this email.");
+    }
+    if (oauthError) {
+      setLinkError(oauthErrorMessage(oauthError));
+    }
+    void refreshAccounts();
+    params.delete("linked");
+    params.delete("error");
+    params.delete("error_description");
+    const qs = params.toString();
+    window.history.replaceState(null, "", `${window.location.pathname}${qs ? `?${qs}` : ""}`);
+  }, [refreshAccounts]);
+
+  const accountsLoading = accounts === null;
+  const hasPassword = accounts ? accounts.some((a) => a.providerId === "credential") : null;
+  const googleLinked = Boolean(accounts?.some((a) => a.providerId === "google"));
+
+  async function startEmailVerification() {
+    setVerifyError("");
+    setVerifyBusy(true);
+    try {
+      const result = await authClient.sendVerificationEmail({
+        email: user.email,
+        callbackURL: `${window.location.origin}/account`,
       });
-    return () => {
-      active = false;
-    };
-  }, []);
+      if (result?.error) {
+        setVerifyError(
+          verificationErrorMessage(result.error, "Couldn't send the code. Try again."),
+        );
+        return;
+      }
+      setVerifyStep("code");
+      setOtp("");
+      setVerifyNotice(`We sent a 6-digit code to ${user.email}. It expires in 5 minutes.`);
+      toast("Verification code sent");
+    } catch (error) {
+      setVerifyError(verificationErrorMessage(error, "Couldn't send the code. Try again."));
+    } finally {
+      setVerifyBusy(false);
+    }
+  }
+
+  async function submitEmailCode(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setVerifyError("");
+    const code = otp.trim();
+    if (!/^\d{6}$/.test(code)) {
+      setVerifyError("Enter the 6-digit code from your email.");
+      return;
+    }
+    setVerifyBusy(true);
+    try {
+      const result = await authClient.emailOtp.verifyEmail({ email: user.email, otp: code });
+      if (result?.error) {
+        setVerifyError(
+          verificationErrorMessage(result.error, "That code is incorrect or has expired."),
+        );
+        return;
+      }
+      await queryClient.invalidateQueries({ queryKey: ["session"] });
+      setVerifyStep("idle");
+      setOtp("");
+      setVerifyError("");
+      toast("Email verified. You can now connect Google.");
+    } catch (error) {
+      setVerifyError(verificationErrorMessage(error, "Couldn't verify that code. Try again."));
+    } finally {
+      setVerifyBusy(false);
+    }
+  }
+
+  async function connectGoogle() {
+    setLinkError("");
+    setLinkSuccess("");
+    if (!user.emailVerified) {
+      setLinkError("Verify your email above first, then connect Google.");
+      return;
+    }
+    setLinkBusy(true);
+    try {
+      const result = await authClient.linkSocial({
+        provider: "google",
+        callbackURL: `${window.location.origin}/account?linked=google`,
+        errorCallbackURL: `${window.location.origin}/account`,
+      });
+      if (result?.error) {
+        setLinkError(
+          linkAccountErrorMessage(result.error, "Couldn't start Google connection. Try again."),
+        );
+        setLinkBusy(false);
+      }
+    } catch (error) {
+      setLinkError(linkAccountErrorMessage(error, "Couldn't start Google connection. Try again."));
+      setLinkBusy(false);
+    }
+  }
 
   async function savePassword(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -527,147 +653,279 @@ function AccountContent({ user }: { user: UserDTO }) {
             </form>
 
             <div className="mt-6 border-t border-line pt-4">
-              <p className="text-[13px] font-medium text-ink">Email</p>
-              <p className="mt-1 flex flex-wrap items-center gap-2 text-[13px] text-ink-2">
-                <span className="font-medium text-ink">{user.email}</span>
-                <span className="inline-flex items-center gap-1 rounded-full border border-line bg-bg/60 px-2 py-0.5 text-[11px] text-ink-3">
-                  <Lock size={11} /> Read-only
-                </span>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-[13px] font-medium text-ink">Email</p>
+                  <p className="mt-1 flex flex-wrap items-center gap-2 text-[13px] text-ink-2">
+                    <span className="font-medium text-ink">{user.email}</span>
+                    {user.emailVerified ? (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-ok/25 bg-ok-soft px-2 py-0.5 text-[11px] font-medium text-ok">
+                        <Check size={11} /> Verified
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-warn/35 bg-warn-soft px-2 py-0.5 text-[11px] font-medium text-warn">
+                        <AlertTriangle size={11} /> Not verified
+                      </span>
+                    )}
+                  </p>
+                </div>
+                {!user.emailVerified && verifyStep === "idle" && (
+                  <button
+                    type="button"
+                    onClick={() => void startEmailVerification()}
+                    disabled={verifyBusy}
+                    className={buttonStyles("secondary", "sm", "flex-none")}
+                  >
+                    {verifyBusy ? <LoaderCircle size={14} className="nv-spin" /> : null}
+                    Verify email
+                  </button>
+                )}
+              </div>
+              <p className="mt-1.5 text-[12px] leading-relaxed text-ink-3">
+                {user.emailVerified
+                  ? "Verified emails can be used to connect Google sign-in and recover your password. Email changes aren't available with Neon Auth yet."
+                  : "Verify your email to connect Google sign-in with this same address. Email changes aren't available with Neon Auth yet."}
               </p>
-              <p className="mt-1 text-[12px] leading-relaxed text-ink-3">
-                Email changes aren&apos;t available with Neon Auth yet.
-              </p>
+
+              {!user.emailVerified && verifyStep === "code" && (
+                <form
+                  onSubmit={submitEmailCode}
+                  className="mt-3 rounded-xl border border-line bg-bg/50 p-3.5"
+                >
+                  <p className="text-[12.5px] leading-relaxed text-ink-2">{verifyNotice}</p>
+                  <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                    <label htmlFor={verifyCodeId} className="sr-only">
+                      Verification code
+                    </label>
+                    <input
+                      id={verifyCodeId}
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      maxLength={6}
+                      value={otp}
+                      onChange={(event) =>
+                        setOtp(event.target.value.replace(/\D/g, "").slice(0, 6))
+                      }
+                      placeholder="6-digit code"
+                      className="h-10 w-[136px] rounded-lg border border-line-2 bg-surface px-3 text-center font-mono text-[15px] tracking-[0.18em] text-ink outline-none transition-[border-color,box-shadow] placeholder:text-[12px] placeholder:tracking-normal placeholder:text-ink-3/70 focus:border-accent focus:ring-[3px] focus:ring-accent/15"
+                    />
+                    <button
+                      type="submit"
+                      className={buttonStyles("primary", "sm")}
+                      disabled={verifyBusy}
+                    >
+                      {verifyBusy ? <LoaderCircle size={14} className="nv-spin" /> : null}
+                      Verify
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void startEmailVerification()}
+                      disabled={verifyBusy}
+                      className={buttonStyles("secondary", "sm")}
+                    >
+                      Resend code
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setVerifyStep("idle");
+                        setOtp("");
+                        setVerifyError("");
+                      }}
+                      disabled={verifyBusy}
+                      className="text-[12.5px] font-medium text-ink-3 transition-colors hover:text-ink"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              )}
+              {verifyError && <ErrorLine message={verifyError} />}
             </div>
           </section>
 
-          {/* Password */}
+          {/* Sign-in methods & password */}
           <section className={cardClass} aria-labelledby="account-password-heading">
             <SectionHeading
               id="account-password-heading"
               icon={<KeyRound size={17} />}
-              title="Password"
-              description="Change the password you use to log in with email."
+              title="Sign-in & security"
+              description="How you log in to NotesVault, and your password."
             />
 
-            {hasPassword === null ? (
-              <p className="mt-5 inline-flex items-center gap-2 text-[13px] text-ink-2">
-                <LoaderCircle size={14} className="nv-spin" /> Checking your sign-in method…
-              </p>
-            ) : hasPassword === false ? (
-              <div className="mt-5 rounded-xl border border-line bg-bg/50 px-4 py-3.5 text-[13px] leading-relaxed text-ink-2">
-                You sign in with Google, so there&apos;s no NotesVault password on this account.
-              </div>
-            ) : (
-              <form onSubmit={savePassword} noValidate className="mt-5">
-                <input
-                  type="email"
-                  name="username"
-                  autoComplete="username"
-                  value={user.email}
-                  readOnly
-                  tabIndex={-1}
-                  aria-hidden="true"
-                  className="sr-only"
-                />
-                <div className="space-y-4">
-                  <div>
-                    <label
-                      htmlFor={currentPasswordId}
-                      className="mb-1.5 block text-[13px] font-medium text-ink"
-                    >
-                      Current password
-                    </label>
-                    <input
-                      id={currentPasswordId}
-                      type="password"
-                      autoComplete="current-password"
-                      className={inputClass}
-                      value={currentPassword}
-                      onChange={(event) => setCurrentPassword(event.target.value)}
-                      placeholder="Your current password"
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label
-                      htmlFor={newPasswordId}
-                      className="mb-1.5 block text-[13px] font-medium text-ink"
-                    >
-                      New password
-                    </label>
-                    <div className="relative">
-                      <input
-                        id={newPasswordId}
-                        type={showNewPassword ? "text" : "password"}
-                        autoComplete="new-password"
-                        className={cn(inputClass, "pr-11")}
-                        value={newPassword}
-                        onChange={(event) => setNewPassword(event.target.value)}
-                        placeholder="At least 8 characters"
-                        minLength={8}
-                        required
-                      />
-                      <button
-                        type="button"
-                        aria-label={showNewPassword ? "Hide password" : "Show password"}
-                        aria-pressed={showNewPassword}
-                        className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-ink-3 transition-colors hover:text-ink"
-                        onClick={() => setShowNewPassword((value) => !value)}
-                      >
-                        {showNewPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                      </button>
+            {googleEnabled && (
+              <div className="mt-5">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-bg/50 p-4">
+                  <div className="flex min-w-0 items-start gap-3">
+                    <span className="flex h-9 w-9 flex-none items-center justify-center rounded-lg border border-line bg-surface">
+                      <GoogleMark />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-[13px] font-medium text-ink">Google</p>
+                      <p className="mt-0.5 text-[12.5px] leading-relaxed text-ink-2">
+                        {googleLinked
+                          ? "Connected. You can log in with Google using the same email."
+                          : "Connect Google to log in with one click using the same email."}
+                      </p>
                     </div>
                   </div>
-                  <div>
-                    <label
-                      htmlFor={confirmPasswordId}
-                      className="mb-1.5 block text-[13px] font-medium text-ink"
+                  {googleLinked ? (
+                    <span className="inline-flex flex-none items-center gap-1.5 rounded-full border border-ok/25 bg-ok-soft px-2.5 py-1 text-[12px] font-medium text-ok">
+                      <Check size={13} /> Connected
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void connectGoogle()}
+                      disabled={linkBusy || accountsLoading || !user.emailVerified}
+                      title={!user.emailVerified ? "Verify your email first" : undefined}
+                      className={buttonStyles("secondary", "sm", "flex-none gap-2")}
                     >
-                      Confirm new password
-                    </label>
-                    <input
-                      id={confirmPasswordId}
-                      type={showNewPassword ? "text" : "password"}
-                      autoComplete="new-password"
-                      className={inputClass}
-                      value={confirmPassword}
-                      onChange={(event) => setConfirmPassword(event.target.value)}
-                      placeholder="Type it again"
-                      required
-                    />
-                  </div>
+                      {linkBusy ? (
+                        <LoaderCircle size={14} className="nv-spin" />
+                      ) : (
+                        <GoogleMark size={16} />
+                      )}
+                      Connect Google
+                    </button>
+                  )}
                 </div>
-
-                <label className="mt-4 flex cursor-pointer items-start gap-2.5 rounded-xl border border-line bg-bg/50 px-3.5 py-3">
-                  <input
-                    type="checkbox"
-                    checked={revokeOthers}
-                    onChange={(event) => setRevokeOthers(event.target.checked)}
-                    className="mt-0.5 h-4 w-4 flex-none accent-[var(--accent)]"
-                  />
-                  <span>
-                    <span className="block text-[13px] font-medium text-ink">
-                      Sign out other devices
-                    </span>
-                    <span className="mt-0.5 block text-[12px] leading-relaxed text-ink-2">
-                      Keep this device signed in and sign out everywhere else.
-                    </span>
-                  </span>
-                </label>
-
-                {passwordError && <ErrorLine message={passwordError} />}
-                {passwordSaved && <SuccessLine message={passwordSaved} />}
-
-                <button
-                  type="submit"
-                  className={buttonStyles("primary", "sm", "mt-4")}
-                  disabled={passwordSaving}
-                >
-                  {passwordSaving ? <LoaderCircle size={14} className="nv-spin" /> : null}
-                  Update password
-                </button>
-              </form>
+                {!googleLinked && !user.emailVerified && (
+                  <p className="mt-1.5 px-1 text-[12px] text-ink-3">
+                    Verify your email above first — Google sign-in needs a verified address.
+                  </p>
+                )}
+                {linkError && <ErrorLine message={linkError} />}
+                {linkSuccess && <SuccessLine message={linkSuccess} />}
+              </div>
             )}
+
+            <div className="mt-6 border-t border-line pt-5">
+              <p className="text-[13px] font-medium text-ink">Password</p>
+              <p className="mt-0.5 text-[12px] leading-relaxed text-ink-2">
+                Change the password you use to log in with email.
+              </p>
+              {hasPassword === null ? (
+                <p className="mt-4 inline-flex items-center gap-2 text-[13px] text-ink-2">
+                  <LoaderCircle size={14} className="nv-spin" /> Checking your sign-in method…
+                </p>
+              ) : hasPassword === false ? (
+                <div className="mt-4 rounded-xl border border-line bg-bg/50 px-4 py-3.5 text-[13px] leading-relaxed text-ink-2">
+                  You sign in with Google, so there&apos;s no NotesVault password on this account.
+                </div>
+              ) : (
+                <form onSubmit={savePassword} noValidate className="mt-4">
+                  <input
+                    type="email"
+                    name="username"
+                    autoComplete="username"
+                    value={user.email}
+                    readOnly
+                    tabIndex={-1}
+                    aria-hidden="true"
+                    className="sr-only"
+                  />
+                  <div className="space-y-4">
+                    <div>
+                      <label
+                        htmlFor={currentPasswordId}
+                        className="mb-1.5 block text-[13px] font-medium text-ink"
+                      >
+                        Current password
+                      </label>
+                      <input
+                        id={currentPasswordId}
+                        type="password"
+                        autoComplete="current-password"
+                        className={inputClass}
+                        value={currentPassword}
+                        onChange={(event) => setCurrentPassword(event.target.value)}
+                        placeholder="Your current password"
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label
+                        htmlFor={newPasswordId}
+                        className="mb-1.5 block text-[13px] font-medium text-ink"
+                      >
+                        New password
+                      </label>
+                      <div className="relative">
+                        <input
+                          id={newPasswordId}
+                          type={showNewPassword ? "text" : "password"}
+                          autoComplete="new-password"
+                          className={cn(inputClass, "pr-11")}
+                          value={newPassword}
+                          onChange={(event) => setNewPassword(event.target.value)}
+                          placeholder="At least 8 characters"
+                          minLength={8}
+                          required
+                        />
+                        <button
+                          type="button"
+                          aria-label={showNewPassword ? "Hide password" : "Show password"}
+                          aria-pressed={showNewPassword}
+                          className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-ink-3 transition-colors hover:text-ink"
+                          onClick={() => setShowNewPassword((value) => !value)}
+                        >
+                          {showNewPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                        </button>
+                      </div>
+                    </div>
+                    <div>
+                      <label
+                        htmlFor={confirmPasswordId}
+                        className="mb-1.5 block text-[13px] font-medium text-ink"
+                      >
+                        Confirm new password
+                      </label>
+                      <input
+                        id={confirmPasswordId}
+                        type={showNewPassword ? "text" : "password"}
+                        autoComplete="new-password"
+                        className={inputClass}
+                        value={confirmPassword}
+                        onChange={(event) => setConfirmPassword(event.target.value)}
+                        placeholder="Type it again"
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <label className="mt-4 flex cursor-pointer items-start gap-2.5 rounded-xl border border-line bg-bg/50 px-3.5 py-3">
+                    <input
+                      type="checkbox"
+                      checked={revokeOthers}
+                      onChange={(event) => setRevokeOthers(event.target.checked)}
+                      className="mt-0.5 h-4 w-4 flex-none accent-[var(--accent)]"
+                    />
+                    <span>
+                      <span className="block text-[13px] font-medium text-ink">
+                        Sign out other devices
+                      </span>
+                      <span className="mt-0.5 block text-[12px] leading-relaxed text-ink-2">
+                        Keep this device signed in and sign out everywhere else.
+                      </span>
+                    </span>
+                  </label>
+
+                  {passwordError && <ErrorLine message={passwordError} />}
+                  {passwordSaved && <SuccessLine message={passwordSaved} />}
+
+                  <button
+                    type="submit"
+                    className={buttonStyles("primary", "sm", "mt-4")}
+                    disabled={passwordSaving}
+                  >
+                    {passwordSaving ? <LoaderCircle size={14} className="nv-spin" /> : null}
+                    Update password
+                  </button>
+                </form>
+              )}
+            </div>
           </section>
 
           {/* Data & account */}
