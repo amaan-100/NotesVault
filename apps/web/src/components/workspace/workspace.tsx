@@ -70,8 +70,8 @@ import { NoteList } from "./note-list";
 import { ShortcutsDialog } from "./shortcuts-dialog";
 import { Sidebar } from "./sidebar";
 
-/** Pinned, Trash and tag lists stay search-free until they hold at least this many notes. */
-const SUBSET_SEARCH_MIN = 6;
+/** Trash stays search-free until it holds at least this many notes. */
+const TRASH_SEARCH_MIN = 6;
 
 export function Workspace() {
   const router = useRouter();
@@ -249,13 +249,17 @@ function Notebook({
   });
 
   const notes = notesQuery.data?.notes ?? [];
-  // All notes keeps its search box permanently. Subset lists (Pinned, Trash, tags) only reveal
-  // search once the settled list is long enough to need it, or while a query is still active so
-  // it can always be cleared. Using the settled count avoids flashes while switching views.
-  const isSubsetView = view !== "all" || activeTag !== null;
-  const settledCount = !notesQuery.isPlaceholderData && !notesQuery.isLoading ? notes.length : null;
+  // Every list keeps its search box, except Trash: it only reveals search once the settled list
+  // is long enough to need it, or while a query is still active so it can always be cleared.
+  // Using the settled count avoids flashes while switching views.
+  const settledTrashCount =
+    view === "trash" && !notesQuery.isPlaceholderData && !notesQuery.isLoading
+      ? notes.length
+      : null;
   const searchVisible =
-    !isSubsetView || q.length > 0 || (settledCount !== null && settledCount >= SUBSET_SEARCH_MIN);
+    view !== "trash" ||
+    q.length > 0 ||
+    (settledTrashCount !== null && settledTrashCount >= TRASH_SEARCH_MIN);
   const tags = tagsQuery.data?.tags ?? [];
   const deletion = deletionQuery.data?.deletion ?? null;
 
